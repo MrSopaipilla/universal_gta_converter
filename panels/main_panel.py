@@ -202,15 +202,17 @@ class UNIVERSALGTA_PT_AdvancedMappingPanel(Panel):
                        text="Save", icon=get_blender5_icon('FILE_TICK'))
         
         layout.separator()
+        heuristic_box = layout.box()
+        heuristic_box.label(text="🔬 Heuristic Detection", icon=get_blender5_icon('VIEWZOOM'))
+        heuristic_row = heuristic_box.row()
+        heuristic_row.scale_y = 1.3
+        safe_operator_button(heuristic_row, "universalgta.heuristic_detect",
+                           "🔬 Heuristic Bone Detect (Any Rig)",
+                           get_blender5_icon('VIEWZOOM'))
+
+        layout.separator()
         consolidate_box = layout.box()
         consolidate_box.label(text="🔄 Hierarchical Consolidation", icon=get_blender5_icon('AUTO'))
-        
-        info_col = consolidate_box.column()
-        info_col.scale_y = 0.75
-        info_col.label(text="Analiza la ESTRUCTURA del rig")
-        info_col.label(text="• Hereda de los huesos padres")
-        info_col.label(text="• Detecta cadenas lineales")
-        info_col.label(text="• Funciona con CUALQUIER nombre de hueso")
         
         consolidate_row = consolidate_box.row()
         consolidate_row.scale_y = 1.3
@@ -306,6 +308,16 @@ class UNIVERSALGTA_PT_AdvancedMappingPanel(Panel):
                     method_row.label(text=f"🧠 {item.detection_method}", icon=get_blender5_icon('AUTO'))
                     if item.confidence > 0:
                         method_row.label(text=f"Confidence: {item.confidence:.1%}")
+                elif "Heuristic" in item.detection_method:
+                    method_row = edit_box.row()
+                    method_row.label(text=f"🔬 {item.detection_method}", icon=get_blender5_icon('VIEWZOOM'))
+                    if item.confidence > 0:
+                        method_row.label(text=f"Confidence: {item.confidence:.1%}")
+                elif "Inherited" in item.detection_method or "inherited" in item.detection_method:
+                    method_row = edit_box.row()
+                    method_row.label(text=f"🔗 {item.detection_method}", icon=get_blender5_icon('CONSTRAINT'))
+                    if item.confidence > 0:
+                        method_row.label(text=f"Weight: {item.confidence:.1%}")
                 
                 bones_row = edit_box.row()
                 
@@ -525,6 +537,7 @@ class UNIVERSALGTA_PT_InfoPanel(Panel):
         info_col.scale_y = 0.8
         info_col.label(text="🧠 Smart Auto-Detect for:")
         info_col.label(text="• Mixamo, Source/SFM, ValveBiped, AvatarSDK, Gold Source")
+        info_col.label(text="🔬 Heuristic Detect for any humanoid rig")
 
         layout.separator()
         credits_box = layout.box()
@@ -594,7 +607,7 @@ class UNIVERSALGTA_PT_InfoPanel(Panel):
         tech_col.scale_y = 0.9
         tech_col.label(text=f"Blender: {bpy.app.version_string}")
         tech_col.label(text="Python: 3.x Compatible")
-        tech_col.label(text="Compatible: Blender 5.0 & 5.0.1 (Recommended)")
+        tech_col.label(text="Compatible: Blender 5.0 & 5.1 (Recommended)")
 
         layout.separator()
         thanks_box = layout.box()

@@ -262,7 +262,7 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
             self.process_shapekeys_and_modifiers()
             self.process_shapekeys_and_modifiers()
             
-            print("⚖️ PASO 10: Creando weight mixing...")
+            print("⚖️ PASO 10: Transfiriendo pesos...")
             self.create_weight_mix_modifiers_ultimate(settings)
             
             print("🔗 PASO 11: Creando constraints...")
@@ -274,7 +274,7 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
             print("🦴 PASO 12.5: Corrección de columna (Spine Fix)...")
             self.fix_spine_separation()
             
-            print("🦴 PASO 13: Actualizando vertex groups...")
+            print("🦴 PASO 13: Limpiando vertex groups...")
             self.update_vertex_groups_ultimate(settings)
             
             print("🔧 PASO 14: Configurando modificador...")
@@ -891,55 +891,126 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
         return True
     
     def create_weight_mix_modifiers_ultimate(self, settings) -> bool:
-        """Crear weight mix modifiers usando bone mappings (Mixamo + Universal)"""
-        print("⚖️ Creando weight mix modifiers...")
+        """Transferir pesos de huesos source a target sumando vertex groups.
+        
+        Cuando múltiples huesos source mapean al mismo target, sus pesos se suman.
+        """
+        print("⚖️ Transfiriendo pesos de vertex groups...")
         
         if not self.merged_mesh:
             return False
         
         bpy.context.view_layer.objects.active = self.merged_mesh
-        modifiers_created = 0
         
-        # Usar bone mappings del addon para weight mixing
-        processed_pairs = set()
+        # DEBUG: Mostrar todos los vertex groups disponibles
+        available_vgs = [vg.name for vg in self.merged_mesh.vertex_groups]
+        print(f"  [DEBUG] Vertex groups en malla ({len(available_vgs)}): {available_vgs[:20]}...")  # Primeros 20
         
+        # DEBUG: Mostrar bones del source armature
+        if self.source_armature:
+            source_bones = [b.name for b in self.source_armature.data.bones]
+            print(f"  [DEBUG] Huesos en source armature ({len(source_bones)}): {source_bones[:10]}...")
+        
+        # Agrupar mappings por target_bone
+        target_to_sources: Dict[str, List[str]] = {}
+        enabled_mappings = []
         for mapping in settings.bone_mappings:
             if not mapping.enabled or not mapping.source_bone or not mapping.target_bone:
                 continue
-            
-            source_bone = mapping.source_bone
-            target_bone = mapping.target_bone
-            
-            # Evitar duplicados
-            pair_key = f"{target_bone}_{source_bone}"
-            if pair_key in processed_pairs:
+            target = mapping.target_bone
+            source = mapping.source_bone
+            # Ignorar si source y target son iguales
+            if source == target:
                 continue
-            processed_pairs.add(pair_key)
-            
-            # Crear grupos de vértices si no existen
-            if self.merged_mesh.vertex_groups.find(target_bone) == -1:
-                self.merged_mesh.vertex_groups.new(name=target_bone)
-            if self.merged_mesh.vertex_groups.find(source_bone) == -1:
-                self.merged_mesh.vertex_groups.new(name=source_bone)
-            
-            # Crear modifier
-            modifier_name = f"WeightMix_{modifiers_created:02d}"
-            modifier = self.merged_mesh.modifiers.new(name=modifier_name, type='VERTEX_WEIGHT_MIX')
-            modifier.vertex_group_a = target_bone  # Target recibe
-            modifier.vertex_group_b = source_bone  # Source da
-            modifier.mix_mode = 'ADD'
-            modifier.mix_set = 'ALL'
-            
-            # Aplicar modifier
-            try:
-                bpy.ops.object.modifier_apply(modifier=modifier_name)
-                modifiers_created += 1
-                print(f"  Weight mix: {source_bone} -> {target_bone}")
-            except RuntimeError as e:
-                print(f"  ⚠️ Error aplicando {modifier_name}: {e}")
+            if target not in target_to_sources:
+                target_to_sources[target] = []
+            if source not in target_to_sources[target]:
+                target_to_sources[target].append(source)
+                enabled_mappings.append((source, target))
         
-        print(f"✅ {modifiers_created} weight mix modifiers aplicados")
+        print(f"  [DEBUG] Mappings habilitados ({len(enabled_mappings)}):")
+        for src, tgt in enabled_mappings[:15]:  # Mostrar primeros 15
+            vg_exists = "✓" if src in available_vgs else "✗"
+            print(f"    {vg_exists} {src} -> {tgt}")
+        if len(enabled_mappings) > 15:
+            print(f"    ... y {len(enabled_mappings) - 15} más")
+        
+        processed_count = 0
+        skipped_count = 0
+        errors = []
+        
+        for target_bone, source_bones in target_to_sources.items():
+            # Obtener o crear el vertex group target
+            target_vg = self.merged_mesh.vertex_groups.get(target_bone)
+            if not target_vg:
+                target_vg = self.merged_mesh.vertex_groups.new(name=target_bone)
+                print(f"  [DEBUG] Creado vertex group target: {target_bone}")
+            
+            for source_bone in source_bones:
+                source_vg = self.merged_mesh.vertex_groups.get(source_bone)
+                if not source_vg:
+                    skipped_count += 1
+                    if skipped_count <= 5:  # Mostrar solo primeros 5
+                        errors.append(f"  ⚠️ No existe vertex group: {source_bone} (target: {target_bone})")
+                    continue
+                
+                # Transferir pesos: sumar al target y eliminar source
+                try:
+                    self._transfer_vertex_group_weights(source_vg, target_vg)
+                    processed_count += 1
+                except Exception as e:
+                    errors.append(f"  ⚠️ Error transferiendo {source_bone}: {e}")
+        
+        if errors:
+            for err in errors:
+                print(err)
+        if skipped_count > 5:
+            print(f"  ⚠️ ... y {skipped_count - 5} vertex groups más no encontrados")
+        
+        print(f"✅ {processed_count} transferidos, {skipped_count} omitidos (no existían)")
         return True
+    
+    def _transfer_vertex_group_weights(self, source_vg, target_vg):
+        """Transferir todos los pesos de source_vg a target_vg (sumando)."""
+        mesh = self.merged_mesh
+        
+        # Obtener índices de los vertex groups
+        source_idx = source_vg.index
+        target_idx = target_vg.index
+        
+        # Si son el mismo índice, no hacer nada
+        if source_idx == target_idx:
+            return
+        
+        # Crear diccionario de pesos source para lookup rápido
+        source_weights = {}
+        for vertex in mesh.data.vertices:
+            for group in vertex.groups:
+                if group.group == source_idx:
+                    source_weights[vertex.index] = group.weight
+                    break
+        
+        if not source_weights:
+            # No hay pesos para transferir, solo eliminar source
+            mesh.vertex_groups.remove(source_vg)
+            return
+        
+        # Crear diccionario de pesos target actuales
+        target_weights = {}
+        for vertex in mesh.data.vertices:
+            for group in vertex.groups:
+                if group.group == target_idx:
+                    target_weights[vertex.index] = group.weight
+                    break
+        
+        # Sumar pesos: target = target + source (clamped a 1.0)
+        for vert_idx, src_weight in source_weights.items():
+            current_target = target_weights.get(vert_idx, 0.0)
+            new_weight = min(current_target + src_weight, 1.0)
+            target_vg.add([vert_idx], new_weight, 'REPLACE')
+        
+        # Eliminar el vertex group source
+        mesh.vertex_groups.remove(source_vg)
     
     def create_copy_location_constraints_ultimate(self, settings) -> int:
         """Crear constraints COPY_LOCATION (Universal)"""
@@ -949,9 +1020,21 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
         bpy.ops.object.mode_set(mode='POSE')
         
         constraints_added = 0
+        skipped_consolidated = 0
         
         for mapping in settings.bone_mappings:
             if not mapping.enabled or not mapping.source_bone or not mapping.target_bone:
+                continue
+            
+            # Skip consolidated mappings - they only affect weights, not position
+            is_consolidated = getattr(mapping, 'is_consolidated', False)
+            
+            # DEBUG: Mostrar estado de cada mapping
+            if 'hand' in mapping.target_bone.lower() or 'finger' in mapping.target_bone.lower():
+                print(f"  [DEBUG MAPPING] {mapping.source_bone} -> {mapping.target_bone} | is_consolidated={is_consolidated}")
+            
+            if is_consolidated:
+                skipped_consolidated += 1
                 continue
             
             source_bone = mapping.source_bone
@@ -978,7 +1061,8 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
                 print(f"  Constraint: {source_bone} -> {target_bone}")
         
         bpy.ops.object.mode_set(mode='OBJECT')
-        print(f"✅ {constraints_added} constraints creados")
+        print(f"✅ {constraints_added} constraints creados (solo mapeos base)")
+        print(f"   {skipped_consolidated} mapeos consolidados omitidos (solo pesos)")
         return constraints_added
     
     def apply_pose_and_cleanup_ultimate(self) -> bool:
@@ -1363,6 +1447,85 @@ class UNIVERSALGTA_OT_smart_auto_detect(Operator):
         
         return corrected_count
     
+    def _run_hierarchy_consolidation(self, settings) -> int:
+        """Run hierarchical bone consolidation programmatically.
+        
+        Uses the same logic as UNIVERSALGTA_OT_consolidate_bone_mappings
+        but without requiring a separate operator invocation.
+        
+        Returns:
+            int: Number of new consolidated mappings added.
+        """
+        if not settings.source_armature or not settings.target_armature:
+            print("[CONSOLIDATE] Skipped: missing source or target armature")
+            return 0
+        
+        # Build base mappings from current bone_mappings
+        base_mappings = {}
+        for mapping in settings.bone_mappings:
+            if mapping.enabled and mapping.source_bone and mapping.target_bone:
+                base_mappings[mapping.source_bone] = mapping.target_bone
+        
+        if not base_mappings:
+            print("[CONSOLIDATE] Skipped: no base mappings to consolidate from")
+            return 0
+        
+        try:
+            from ..hierarchical_bone_consolidator import HierarchicalIntelligentConsolidator
+            
+            consolidator = HierarchicalIntelligentConsolidator(
+                settings.source_armature,
+                settings.target_armature,
+                base_mappings
+            )
+            
+            consolidated = consolidator.consolidate()
+            export_mappings = consolidator.export_mappings_with_metadata()
+            
+            # Count new mappings added
+            existing_sources = {m.source_bone for m in settings.bone_mappings}
+            new_count = 0
+            updated_count = 0
+            
+            # Identify base mappings for determining is_consolidated
+            base_mappings_keys = set(base_mappings.keys())
+            
+            for mapping_data in export_mappings:
+                if mapping_data['confidence'] < 0.2:
+                    continue
+                
+                # Determine if this is a consolidated mapping (not in base)
+                is_consolidated = mapping_data['source_bone'] not in base_mappings_keys
+                
+                if mapping_data['source_bone'] in existing_sources:
+                    # Update existing if higher confidence
+                    for m in settings.bone_mappings:
+                        if m.source_bone == mapping_data['source_bone']:
+                            if mapping_data['confidence'] > m.confidence:
+                                m.target_bone = mapping_data['target_bone']
+                                m.confidence = mapping_data['confidence']
+                                m.detection_method = mapping_data['detection_method']
+                                m.is_consolidated = is_consolidated
+                                updated_count += 1
+                            break
+                else:
+                    # Add new consolidated mapping
+                    new_mapping = settings.bone_mappings.add()
+                    new_mapping.source_bone = mapping_data['source_bone']
+                    new_mapping.target_bone = mapping_data['target_bone']
+                    new_mapping.confidence = mapping_data['confidence']
+                    new_mapping.detection_method = mapping_data['detection_method']
+                    new_mapping.enabled = True
+                    new_mapping.is_consolidated = is_consolidated
+                    new_count += 1
+            
+            print(f"[CONSOLIDATE] Added {new_count} new, updated {updated_count} existing")
+            return new_count
+            
+        except Exception as e:
+            print(f"[CONSOLIDATE] Error during consolidation: {e}")
+            return 0
+    
     def execute(self, context):
         """Smart Auto Detect: compara los huesos del armature con los mappings predefinidos y carga el más similar (>70%) o el vacío"""
         import os, json
@@ -1496,30 +1659,77 @@ class UNIVERSALGTA_OT_smart_auto_detect(Operator):
                 mapping_file = mapping_files[best_type]
                 print(f"[SMART_DETECT] Seleccionado mapping '{best_type}' con {best_score:.1%} de coincidencia")
             else:
-                # Generar mapping dinámico: (vacío) - (Hueso del esqueleto Source)
-                print(f"[SMART_DETECT] Ningún mapping supera 20%. Generando mapping dinámico desde huesos del source...")
-                mapping_file = None  # No cargar archivo, generar dinámicamente
-                
-                settings.bone_mappings.clear()
-                source_arm = settings.source_armature
-                bone_index = 0
-                for bone in source_arm.data.bones:
-                    m = settings.bone_mappings.add()
-                    m.source_bone = bone.name
-                    m.target_bone = ""
-                    m.enabled = False
-                    m.detection_method = "Manual"
-                    m.confidence = 0.0
-                    bone_index += 1
-                
-                total_detected += bone_index
-                print(f"[SMART_DETECT] Generados {bone_index} mappings dinámicos desde source armature")
-                
-                # Reportar y salir directamente
-                self.report({'INFO'}, f"✅ Smart Auto Detect: {bone_index} huesos del source listados para mapeo manual")
-                return {'FINISHED'}
+                # ================================================================
+                # PATH A: No JSON mapping match → Heuristic + Consolidate
+                # ================================================================
+                print(f"[SMART_DETECT] No JSON mapping >20%. Running heuristic bone detector...")
+                mapping_file = None
 
-            # Cargar mapping seleccionado
+                try:
+                    from ..humanoid_bone_detector import HumanoidBoneDetector
+                    detector = HumanoidBoneDetector()
+                    result = detector.detect(settings.source_armature)
+
+                    print(f"[HEURISTIC] Matched {result.matched_bones}/{result.total_bones} bones "
+                          f"(humanoid: {result.is_humanoid}, confidence: {result.humanoid_confidence:.1%})")
+
+                    mappings_data = detector.generate_bone_mappings(result, settings.source_armature)
+                    settings.bone_mappings.clear()
+
+                    for entry in mappings_data:
+                        m = settings.bone_mappings.add()
+                        m.source_bone = entry["source_bone"]
+                        m.target_bone = entry["target_bone"]
+                        m.enabled = entry["enabled"]
+                        m.detection_method = entry["detection_method"]
+                        m.confidence = entry["confidence"]
+
+                    # Correct source bone case
+                    if settings.source_armature:
+                        corrected_count = self.correct_source_bone_case(settings)
+                        if corrected_count:
+                            print(f"[HEURISTIC] Corrected case for {corrected_count} source bones")
+
+                    enabled = sum(1 for m in settings.bone_mappings if m.enabled)
+                    total_detected += enabled
+
+                    # Auto-consolidate by hierarchy
+                    consolidate_count = self._run_hierarchy_consolidation(settings)
+                    
+                    if result.is_humanoid:
+                        self.report({'INFO'},
+                            f"✅ Smart Detect: {enabled} bones heuristic + {consolidate_count} consolidated "
+                            f"({result.humanoid_confidence:.0%} confidence)")
+                    else:
+                        self.report({'WARNING'},
+                            f"⚠️ Rig may not be humanoid ({result.humanoid_confidence:.0%}). "
+                            f"Mapped {enabled} + {consolidate_count} consolidated — review manually.")
+                    return {'FINISHED'}
+
+                except Exception as e:
+                    print(f"[HEURISTIC] Fallback failed: {e}. Generating empty mappings...")
+                    import traceback
+                    traceback.print_exc()
+                    settings.bone_mappings.clear()
+                    source_arm = settings.source_armature
+                    bone_index = 0
+                    for bone in source_arm.data.bones:
+                        m = settings.bone_mappings.add()
+                        m.source_bone = bone.name
+                        m.target_bone = ""
+                        m.enabled = False
+                        m.detection_method = "Manual"
+                        m.confidence = 0.0
+                        bone_index += 1
+
+                    total_detected += bone_index
+                    self.report({'INFO'},
+                        f"✅ Smart Auto Detect: {bone_index} bones listed for manual mapping")
+                    return {'FINISHED'}
+
+            # ================================================================
+            # PATH B: JSON mapping matched → Load preset + Consolidate
+            # ================================================================
             loaded = False
             if os.path.exists(mapping_file):
                 print(f"[SMART_DETECT] Intentando cargar mapping: {mapping_file}")
@@ -1536,7 +1746,7 @@ class UNIVERSALGTA_OT_smart_auto_detect(Operator):
                             m.detection_method = entry.get('detection_method', 'Manual')
                             m.confidence = entry.get('confidence', 1.0)
                         
-                        # 🔧 CORRECCIÓN DE CASE: Ajustar source_bones al case real del armature
+                        # Correct source bone case
                         if settings.source_armature:
                             corrected_count = self.correct_source_bone_case(settings)
                             print(f"[SMART_DETECT] {corrected_count} source_bones corregidos al case real del armature")
@@ -1548,7 +1758,7 @@ class UNIVERSALGTA_OT_smart_auto_detect(Operator):
                         print(f"[SMART_DETECT] El archivo {mapping_file} no contiene 'mappings'.")
             else:
                 print(f"[SMART_DETECT] El archivo de mapping no existe: {mapping_file}")
-            # Definir nombres legibles para el reporte
+
             display_names = {
                 'valve': 'Valve Biped Source',
                 'valve_l4d': 'Valve L4D',
@@ -1563,9 +1773,13 @@ class UNIVERSALGTA_OT_smart_auto_detect(Operator):
             }
 
             if loaded:
+                # Auto-consolidate by hierarchy after loading preset
+                consolidate_count = self._run_hierarchy_consolidation(settings)
+                
                 readable_type = display_names.get(best_type, best_type or 'empty')
-                self.report({'INFO'}, f"✅ Smart Auto Detect: {total_detected} elementos detectados (preset: {readable_type})")
-                print(f"[SMART_DETECT] Asignación a settings.bone_mappings completada. Total: {len(settings.bone_mappings)}")
+                self.report({'INFO'},
+                    f"✅ Smart Auto Detect: {total_detected} from preset '{readable_type}' + {consolidate_count} consolidated")
+                print(f"[SMART_DETECT] Pipeline complete. Total: {len(settings.bone_mappings)}")
                 return {'FINISHED'}
             else:
                 self.report({'WARNING'}, "⚠️ No se pudieron detectar elementos ni cargar mapping")

@@ -171,6 +171,13 @@ else:
     except ImportError:
         pass
 
+    # Heuristic bone detection operator
+    try:
+        from .operators.heuristic_detect import UNIVERSALGTA_OT_heuristic_detect
+        CONVERSION_OPERATORS.append(UNIVERSALGTA_OT_heuristic_detect)
+    except ImportError:
+        pass
+
     # Importar operador de conversión completa
     try:
         from .operators.gta_complete_conversion import UNIVERSALGTA_OT_complete_gta_conversion

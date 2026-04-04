@@ -64,6 +64,8 @@ class BoneMappingItem(PropertyGroup):
     enabled: BoolProperty(name="Enabled", default=True)
     detection_method: StringProperty(name="Detection Method", default="Manual")
     confidence: FloatProperty(name="Confidence", default=0.0)
+    is_consolidated: BoolProperty(name="Is Consolidated", default=False, 
+                                   description="If True, this mapping is for weight transfer only, not for positioning")
 
 
 class UniversalGTASettings(PropertyGroup):

@@ -7,6 +7,7 @@ Se basa en la estructura del árbol, relaciones padre-hijo, y análisis de chain
 Autor: YoshiMaincra + Cursor AI
 Versión: 2.0 - Hierarchy-Based (no name-based)
 """
+import re
 import bpy
 from typing import Dict, List, Set, Optional, Tuple
 from bpy.types import Operator, Armature
@@ -218,9 +219,57 @@ class HierarchicalIntelligentConsolidator:
         
         # Configuración
         self.inherit_leafs = True  # Hojas heredan del padre
-        self.inherit_chain_siblings = True  # Hermanos en chain heredan
         self.inherit_linear_descendants = True  # Descendientes lineales heredan
+        self.inherit_chain_siblings = True  # Hermanos en chain heredan
         self.max_inheritance_depth = 10  # Máxima distancia para heredar
+    
+    def _is_excluded(self, name: str) -> bool:
+        """Check if a bone should be excluded based on keywords."""
+        lower = name.lower()
+        
+        # Explicit check for weapon bones
+        if 'weapon' in lower:
+            return True
+        
+        # Exception: allow eye direction bones (lefteye_dir, righteye_dir) to map to Head
+        if 'eye' in lower and ('dir' in lower or 'direction' in lower or 'look' in lower):
+            return False
+        
+        # Exclude facial bones - these should NOT be consolidated to Head
+        facial_patterns = ['eye', 'brow', 'jaw', 'lip', 'nose', 'ear', 'cheek', 'breast', 'pec']
+        for pattern in facial_patterns:
+            if pattern in lower:
+                return True
+        
+        # Check excluded keywords
+        excluded_keywords = {
+            "twist", "roll", "jiggle", "jingle", "helper", "hlp",
+            "ctrl", "control", "ik", "pole", "target", "end",
+            "attach", "prop", "tag", "slot", "socket",
+            "eyelid", "eyebrow", "brow", "lip", "tongue",
+            "cheek", "nose", "ear", "teeth", "gum", "jaw_end",
+            "breast", "pec", "latt", "lattice", "custom",
+            "mch", "org", "wgt", "def_", "corrective",
+            "cloth", "hair", "ponytail", "ribbon", "skirt",
+            "belt", "cape", "chain", "strap", "bag", "hat",
+            "wing", "tail", "antenna",
+            "physic", "dynamic", "sim", "collider",
+            "camera", "light", "root_motion",
+            "bendy", "b_bone", "stretch",
+            "proxy", "driver", "action",
+        }
+        
+        # Check if any excluded keyword appears as a distinct token
+        tokens = set(re.split(r'[._\-\s]+', lower))
+        matched_exclusions = tokens.intersection(excluded_keywords)
+        
+        if matched_exclusions:
+            non_prefix_matches = {kw for kw in matched_exclusions
+                                  if kw not in ('def', 'org', 'mch', 'bn', 'jnt', 'sk')}
+            if non_prefix_matches:
+                return True
+        
+        return False
     
     def consolidate(self) -> Dict[str, str]:
         """
@@ -256,6 +305,11 @@ class HierarchicalIntelligentConsolidator:
             if bone_name in self.consolidated_mappings:
                 continue  # Ya tiene mapping
             
+            # Skip excluded bones (weapon, helpers, etc.)
+            if self._is_excluded(bone_name):
+                stats['unmapped'] += 1
+                continue
+            
             result = self._process_unmapped_bone(node)
             if result:
                 stats[result] += 1
@@ -270,6 +324,19 @@ class HierarchicalIntelligentConsolidator:
         Procesar hueso sin mapping usando SOLO análisis jerárquico
         """
         bone_name = node.bone_name
+        
+        # REGLA ESPECIAL: Dedos - usar clasificación Valve
+        finger_mapping = self._find_finger_mapping(node)
+        if finger_mapping:
+            target, source_node = finger_mapping
+            self.consolidated_mappings[bone_name] = target
+            self.mapping_metadata[bone_name] = {
+                'method': 'finger_consolidated',
+                'inherited_from': source_node.bone_name,
+                'weight': 0.9,
+                'depth': 1
+            }
+            return 'sibling_inherited'
         
         # REGLA 1: LEAF BONES (sin hijos)
         if node.is_leaf and self.inherit_leafs:
@@ -389,6 +456,73 @@ class HierarchicalIntelligentConsolidator:
         
         return None
     
+    def _classify_finger_bone(self, bone_name: str) -> Optional[Tuple[str, str]]:
+        """
+        Clasificar un hueso de dedo según el esquema Valve/GTA SA.
+        
+        Returns:
+            (target_slot, description) o None si no es dedo
+            target_slot: 'Hand', 'Finger', o 'Finger01'
+        """
+        lower = bone_name.lower()
+        
+        # Detectar lado
+        side = None
+        if 'l_' in lower or '_l' in lower or 'left' in lower:
+            side = 'L'
+        elif 'r_' in lower or '_r' in lower or 'right' in lower:
+            side = 'R'
+        
+        # Extraer número de dedo (solo primer dígito)
+        # finger0 = thumb, finger1 = index, etc.
+        # finger01 = thumb segment 1, finger11 = index segment 1
+        finger_match = re.search(r'finger(\d)', lower)
+        if not finger_match:
+            return None
+        
+        finger_num = int(finger_match.group(1))
+        
+        # Detectar segmento (segundo dígito después del número del dedo)
+        segment_match = re.search(r'finger\d(\d)', lower)
+        segment_num = int(segment_match.group(1)) if segment_match else 0
+        
+        if finger_num == 0:
+            # Pulgar → Hand
+            return ('Hand', f"{side} Hand" if side else "Hand")
+        else:
+            # Otros dedos (1-4)
+            # Segmento 0 (base) → Finger
+            # Segmento 1+ → Finger01
+            if segment_num == 0:
+                # Es la base del dedo (ej: finger1, finger2)
+                return ('Finger', f"{side} Finger" if side else "Finger")
+            else:
+                # Es un segmento del dedo (ej: finger11, finger21)
+                return ('Finger01', f"{side} Finger01" if side else "Finger01")
+    
+    def _find_finger_mapping(self, node: HierarchyNode) -> Optional[Tuple[str, HierarchyNode]]:
+        """
+        Encontrar mapeo específico para huesos de dedos.
+        Usa clasificación Valve: Finger0→Hand, Finger1-4→Finger/Finger01
+        """
+        bone_name = node.bone_name
+        classification = self._classify_finger_bone(bone_name)
+        
+        if not classification:
+            return None
+        
+        target_type, expected_target = classification
+        
+        # Buscar si ya existe un mapeo base del tipo correcto
+        for src, tgt in self.consolidated_mappings.items():
+            if tgt.strip() == expected_target.strip():
+                # Encontrar el nodo del hueso mapeado
+                mapped_node = self.hierarchy.get_node(src)
+                if mapped_node:
+                    return (tgt, mapped_node)
+        
+        return None
+    
     def _find_sibling_mapping(self, node: HierarchyNode) -> Optional[Tuple[str, HierarchyNode]]:
         """
         Encontrar hermano mapeado (mismo padre).
@@ -399,6 +533,7 @@ class HierarchicalIntelligentConsolidator:
         
         siblings = self.hierarchy.get_chain_siblings(node.bone_name)
         
+        # Comportamiento: buscar cualquier hermano mapeado
         for sibling in siblings:
             if sibling.bone_name in self.consolidated_mappings:
                 target = self.consolidated_mappings[sibling.bone_name]
@@ -562,6 +697,9 @@ class UNIVERSALGTA_OT_consolidate_bone_mappings(Operator):
         new_mappings_to_add = []
         updated_count = 0
         
+        # Identificar cuáles son mapeos base vs consolidados
+        base_mappings = consolidator.base_mappings
+        
         export_mappings = consolidator.export_mappings_with_metadata()
         
         # Primero, recopilar todos los nuevos mappings
@@ -569,6 +707,9 @@ class UNIVERSALGTA_OT_consolidate_bone_mappings(Operator):
             # Filtrar por confianza mínima
             if mapping_data['confidence'] < min_confidence:
                 continue
+            
+            # Determinar si es mapeo base o consolidado
+            is_consolidated = mapping_data['source_bone'] not in base_mappings
             
             # Verificar si ya existe
             existing = None
@@ -583,8 +724,11 @@ class UNIVERSALGTA_OT_consolidate_bone_mappings(Operator):
                     existing.target_bone = mapping_data['target_bone']
                     existing.confidence = mapping_data['confidence']
                     existing.detection_method = mapping_data['detection_method']
+                    existing.is_consolidated = is_consolidated
                     updated_count += 1
             else:
+                # Agregar flag is_consolidated al mapping_data
+                mapping_data['is_consolidated'] = is_consolidated
                 # Guardar para agregar después (al inicio)
                 new_mappings_to_add.append(mapping_data)
         
@@ -598,6 +742,7 @@ class UNIVERSALGTA_OT_consolidate_bone_mappings(Operator):
             new_mapping.confidence = mapping_data['confidence']
             new_mapping.detection_method = mapping_data['detection_method']
             new_mapping.enabled = True
+            new_mapping.is_consolidated = mapping_data.get('is_consolidated', False)
             
             # Moverlo al inicio (índice 0)
             # Obtenemos el índice actual (último)
