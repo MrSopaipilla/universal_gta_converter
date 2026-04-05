@@ -506,6 +506,6 @@ Para más información, sugerencias o reportar bugs, contacta a través del cana
 
 ---
 
-**Versión**: 1.2  
+**Versión**: 1.3  
 **Compatibilidad**: Blender 5.0 y 5.0.1 (Recomendada)  
 

@@ -1,12 +1,12 @@
 """
-Universal GTA SA Converter v1.2
+Universal GTA SA Converter v1.3
 
 """
 
 bl_info = {
     "name": "Universal to GTA SA Converter",
     "author": "YoshiMaincra + Cursor AI",
-    "version": (1, 2, 0),
+    "version": (1, 3, 0),
     "blender": (5, 0, 0),
     "location": "View3D > Sidebar > Tool > Universal GTA",
     "description": "Convierte armatures personalizados a GTA SA con Smart Auto-Detect inteligente (Mixamo, Source/SFM, etc.), sistema de auto-corrección mejorado y herramientas avanzadas. Compatible con Blender 5.0 y 5.0.1 (Recomendada)",
@@ -597,12 +597,12 @@ else:
                 print(f"[ADDON] [ERROR] No se pudo registrar texture_exporter_props: {e}")
 
         if registered_count > 0:
-            print("[ADDON] Universal GTA Converter v1.2 cargado correctamente.")
+            print("[ADDON] Universal GTA Converter v1.3 cargado correctamente.")
 
 
     def unregister():
         """Desregistra todas las clases del addon EN ORDEN INVERSO"""
-        print("[ADDON] Desregistrando Universal GTA Converter v1.2...")
+        print("[ADDON] Desregistrando Universal GTA Converter v1.3...")
         
         # Desregistrar previews de avatares
         try:
@@ -657,7 +657,7 @@ else:
                 pass
         
         if failed_count == 0:
-            print("[ADDON] [OK] Universal GTA Converter v1.2 desregistrado correctamente")
+            print("[ADDON] [OK] Universal GTA Converter v1.3 desregistrado correctamente")
         else:
             print(f"[ADDON] [WARNING] Desregistrado con {failed_count} errores menores")
 

@@ -1,4 +1,4 @@
-"""Panel principal para Universal GTA SA Converter v1.2.
+"""Panel principal para Universal GTA SA Converter v1.3.
 Implementa la interfaz gráfica principal y los paneles secundarios del addon.
 """
 
@@ -129,7 +129,7 @@ def get_blender5_icon(icon_name):
 
 class UNIVERSALGTA_PT_MainPanel(Panel):
     """Panel principal con Quick Workflow"""
-    bl_label = "Universal GTA Converter v1.2"
+    bl_label = "Universal GTA Converter v1.3"
     bl_idname = "UNIVERSALGTA_PT_main_panel"
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'UI'
@@ -141,7 +141,7 @@ class UNIVERSALGTA_PT_MainPanel(Panel):
         
         info_box = layout.box()
         info_box.label(text="Universal GTA SA Converter", icon=get_blender5_icon('ARMATURE_DATA'))
-        info_box.label(text="v1.2", icon=get_blender5_icon('INFO'))
+        info_box.label(text="v1.3", icon=get_blender5_icon('INFO'))
         
         layout.separator()
         setup_box = layout.box()
@@ -532,7 +532,7 @@ class UNIVERSALGTA_PT_InfoPanel(Panel):
     def draw(self, context):
         layout = self.layout
         info_box = layout.box()
-        info_box.label(text="Universal GTA Converter v1.2", icon=get_blender5_icon('INFO'))
+        info_box.label(text="Universal GTA Converter v1.3", icon=get_blender5_icon('INFO'))
         info_col = info_box.column()
         info_col.scale_y = 0.8
         info_col.label(text="🧠 Smart Auto-Detect for:")
