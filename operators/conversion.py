@@ -1022,43 +1022,41 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
         constraints_added = 0
         skipped_consolidated = 0
         
+        # Cache bone collections once (avoids 300+ getattr lookups per iteration)
+        source_bones = self.source_armature.data.bones
+        target_bones = self.target_armature.data.bones
+        target_pose_bones = self.target_armature.pose.bones
+
         for mapping in settings.bone_mappings:
             if not mapping.enabled or not mapping.source_bone or not mapping.target_bone:
                 continue
-            
+
             # Skip consolidated mappings - they only affect weights, not position
-            is_consolidated = getattr(mapping, 'is_consolidated', False)
-            
-            # DEBUG: Mostrar estado de cada mapping
-            if 'hand' in mapping.target_bone.lower() or 'finger' in mapping.target_bone.lower():
-                print(f"  [DEBUG MAPPING] {mapping.source_bone} -> {mapping.target_bone} | is_consolidated={is_consolidated}")
-            
-            if is_consolidated:
+            if getattr(mapping, 'is_consolidated', False):
                 skipped_consolidated += 1
                 continue
-            
+
             source_bone = mapping.source_bone
             target_bone = mapping.target_bone
-            
+
             # Verificar que ambos huesos existen
-            if (source_bone in self.source_armature.data.bones and 
-                target_bone in self.target_armature.data.bones):
-                
-                target_pose_bone = self.target_armature.pose.bones[target_bone]
-                
-                # Limpiar constraints existentes
-                for constraint in list(target_pose_bone.constraints):
-                    if constraint.type == 'COPY_LOCATION' and constraint.target == self.source_armature:
-                        target_pose_bone.constraints.remove(constraint)
-                
-                # Crear nuevo constraint
-                constraint = target_pose_bone.constraints.new('COPY_LOCATION')
-                constraint.target = self.source_armature
-                constraint.subtarget = source_bone
-                constraint.name = f"CopyLoc_{source_bone.replace(' ', '_')}"
-                
-                constraints_added += 1
-                print(f"  Constraint: {source_bone} -> {target_bone}")
+            if source_bone not in source_bones or target_bone not in target_bones:
+                continue
+
+            target_pose_bone = target_pose_bones[target_bone]
+
+            # Limpiar constraints existentes que apuntan al source armature
+            for constraint in list(target_pose_bone.constraints):
+                if (constraint.type == 'COPY_LOCATION'
+                        and constraint.target == self.source_armature):
+                    target_pose_bone.constraints.remove(constraint)
+
+            constraint = target_pose_bone.constraints.new('COPY_LOCATION')
+            constraint.target = self.source_armature
+            constraint.subtarget = source_bone
+            constraint.name = f"CopyLoc_{source_bone.replace(' ', '_')}"
+
+            constraints_added += 1
         
         bpy.ops.object.mode_set(mode='OBJECT')
         print(f"✅ {constraints_added} constraints creados (solo mapeos base)")
@@ -1104,33 +1102,109 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
         return True
     
     def update_vertex_groups_ultimate(self, settings) -> bool:
-        """Actualizar vertex groups (Universal + Mixamo)"""
+        """Actualizar vertex groups: renombrar/fusionar según bone_mappings y limpiar.
+
+        Si varios source bones (e.g. consolidados a Pelvis) apuntan al mismo target,
+        se fusionan los pesos en el mismo vertex group del target en lugar de dejar
+        que Blender genere nombres duplicados con sufijo .001 que luego se borrarían.
+        """
         print("🦴 Actualizando vertex groups...")
-        
-        if not self.merged_mesh:
+
+        mesh = self.merged_mesh
+        if not mesh:
             return False
-        
-        # Renombrar según bone mappings
-        renamed_count = 0
+
+        target_bones = {bone.name for bone in self.target_armature.data.bones}
+        vertex_groups = mesh.vertex_groups
+
+        # 1) Construir tabla source_vg_name -> target_bone para todos los mappings habilitados
+        mapping_table = {}
         for mapping in settings.bone_mappings:
             if not mapping.enabled or not mapping.source_bone or not mapping.target_bone:
                 continue
-            
-            source_vg = self.merged_mesh.vertex_groups.get(mapping.source_bone)
-            if source_vg:
-                source_vg.name = mapping.target_bone
+            if mapping.target_bone not in target_bones:
+                continue
+            mapping_table[mapping.source_bone] = mapping.target_bone
+
+        if not mapping_table:
+            print("⚠️  Sin mappings válidos, omitiendo actualización de vertex groups")
+            return True
+
+        # 2) Determinar qué source vgs se fusionan a un target ya ocupado (o reusado).
+        #    Estrategia: para cada target_bone único, el primer source con un VG existente
+        #    se renombra al target. Los siguientes acumulan sus pesos en ese VG.
+        first_source_per_target = {}        # target_name -> source vg name (renamed in place)
+        merge_groups = {}                   # target_name -> list[source_vg_name] to merge from
+
+        # Recolectar el orden de aparición de los mappings para preservarlo
+        for source_name, target_name in mapping_table.items():
+            if source_name not in vertex_groups:
+                continue
+            if target_name not in first_source_per_target:
+                first_source_per_target[target_name] = source_name
+            else:
+                merge_groups.setdefault(target_name, []).append(source_name)
+
+        renamed_count = 0
+        merged_count = 0
+
+        # 3) Renombrar el primer source por cada target. Si el target ya existe como VG
+        #    distinto al source elegido, no renombrar: usarlo como destino y mover el
+        #    source a la lista de merge.
+        for target_name, source_name in list(first_source_per_target.items()):
+            if source_name == target_name:
+                continue
+            existing_target_vg = vertex_groups.get(target_name)
+            source_vg = vertex_groups.get(source_name)
+            if source_vg is None:
+                continue
+            if existing_target_vg is not None and existing_target_vg != source_vg:
+                # Target already exists separately: merge source into it instead of renaming.
+                merge_groups.setdefault(target_name, []).insert(0, source_name)
+                first_source_per_target[target_name] = target_name
+            else:
+                source_vg.name = target_name
                 renamed_count += 1
-        
-        # Limpiar vertex groups no válidos
-        target_bones = set(bone.name for bone in self.target_armature.data.bones)
-        removed_count = 0
-        
-        for vg in list(self.merged_mesh.vertex_groups):
-            if vg.name not in target_bones:
-                self.merged_mesh.vertex_groups.remove(vg)
-                removed_count += 1
-        
-        print(f"✅ {renamed_count} vertex groups renombrados, {removed_count} removidos")
+
+        # 4) Fusionar pesos de los source extras en el VG del target.
+        if merge_groups:
+            # Iterar vértices una sola vez; acumular pesos por target.
+            # Pre-resolver índices de VG para velocidad.
+            vg_by_name = {vg.name: vg for vg in vertex_groups}
+
+            for target_name, source_names in merge_groups.items():
+                target_vg = vg_by_name.get(target_name)
+                if target_vg is None:
+                    continue
+                source_vg_indices = []
+                for sname in source_names:
+                    svg = vg_by_name.get(sname)
+                    if svg is not None and svg != target_vg:
+                        source_vg_indices.append(svg.index)
+                if not source_vg_indices:
+                    continue
+                source_index_set = set(source_vg_indices)
+
+                for v in mesh.data.vertices:
+                    accumulated = 0.0
+                    has_any = False
+                    for g in v.groups:
+                        if g.group in source_index_set:
+                            accumulated += g.weight
+                            has_any = True
+                    if has_any and accumulated > 0.0:
+                        target_vg.add([v.index], accumulated, 'ADD')
+                merged_count += len(source_vg_indices)
+
+        # 5) Limpiar vertex groups que no estén en target_bones.
+        #    Recolectar nombres primero y borrar al final (evita invalidar referencias).
+        to_remove = [vg for vg in vertex_groups if vg.name not in target_bones]
+        for vg in to_remove:
+            vertex_groups.remove(vg)
+        removed_count = len(to_remove)
+
+        print(f"✅ vertex groups: {renamed_count} renombrados, "
+              f"{merged_count} fusionados, {removed_count} removidos")
         return True
     
     def setup_armature_modifier_ultimate(self) -> bool:

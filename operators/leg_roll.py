@@ -2,8 +2,7 @@
 
 import bpy  # type: ignore
 from bpy.types import Operator  # type: ignore
-import math
-from mathutils import Matrix  # type: ignore
+
 
 class UNIVERSALGTA_OT_apply_leg_roll(Operator):
     """Aplicar ángulo de roll a las piernas en modo edición"""
@@ -20,50 +19,37 @@ class UNIVERSALGTA_OT_apply_leg_roll(Operator):
             self.report({'WARNING'}, "No se ha asignado un armature objetivo.")
             return {'CANCELLED'}
 
-        # Activar el armature y entrar en modo edición
         bpy.context.view_layer.objects.active = armature
+        original_mode = armature.mode
         bpy.ops.object.mode_set(mode='EDIT')
 
-        angle = context.scene.gta_leg_roll_angle
-        
-        # Valores de referencia solicitados para ángulo 0
-        # Ajustados con un desfase de -90° para corregir el swap de ejes X/Z (Invertir X con Z)
-        ref_left = -4.17456 - 90.0
-        ref_right = 4.04106 - 90.0
-
-        # Aplicar angle como offset sobre la base de referencia solicitada
-        bone_rolls = {
-            ' L Thigh': math.radians(ref_left) + angle,
-            ' R Thigh': math.radians(ref_right) - angle
-        }
-
         edit_bones = armature.data.edit_bones
-        bones_modified = 0
+        l_thigh = edit_bones.get(' L Thigh')
+        r_thigh = edit_bones.get(' R Thigh')
 
-        for name, roll_val in bone_rolls.items():
-            if name in edit_bones:
-                bone = edit_bones[name]
-                bone.roll = roll_val
-                bones_modified += 1
+        if not (l_thigh and r_thigh):
+            self.report({'WARNING'}, "No se encontraron los huesos de las piernas")
+            bpy.ops.object.mode_set(mode=original_mode)
+            return {'CANCELLED'}
 
-        armature.data.update_tag()
-        context.view_layer.update()
-        
-        armature.data.update_tag()
-        context.view_layer.update()
+        scene = context.scene
+        if not getattr(scene, 'gta_leg_roll_has_base', False):
+            scene.gta_leg_roll_base_left = l_thigh.roll
+            scene.gta_leg_roll_base_right = r_thigh.roll
+            scene.gta_leg_roll_has_base = True
 
-        # Activar visualización de ejes en el armature
+        angle = scene.gta_leg_roll_angle
+
+        l_thigh.roll = scene.gta_leg_roll_base_left + angle
+        r_thigh.roll = scene.gta_leg_roll_base_right - angle
+
         if armature.data:
             armature.data.show_axes = True
 
         bpy.ops.object.mode_set(mode='OBJECT')
 
-        if bones_modified > 0:
-            self.report({'INFO'}, f"Roll angle aplicado a {bones_modified} huesos")
-            return {'FINISHED'}
-        else:
-            self.report({'WARNING'}, "No se encontraron los huesos de las piernas")
-            return {'CANCELLED'}
+        self.report({'INFO'}, "Roll angle aplicado a 2 huesos")
+        return {'FINISHED'}
 
 def register():
     bpy.utils.register_class(UNIVERSALGTA_OT_apply_leg_roll)

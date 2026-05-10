@@ -231,28 +231,18 @@ class HierarchicalIntelligentConsolidator:
         if 'weapon' in lower:
             return True
         
-        # Exception: allow eye direction bones (lefteye_dir, righteye_dir) to map to Head
-        if 'eye' in lower and ('dir' in lower or 'direction' in lower or 'look' in lower):
-            return False
-        
-        # Exclude facial bones - these should NOT be consolidated to Head
-        facial_patterns = ['eye', 'brow', 'jaw', 'lip', 'nose', 'ear', 'cheek', 'breast', 'pec']
-        for pattern in facial_patterns:
-            if pattern in lower:
-                return True
-        
-        # Check excluded keywords
+        # Check excluded keywords.
+        # IMPORTANT: list only NON-deformation helper/control bones here. If a
+        # token belongs to a real skin-weighted bone (face sub-bones, hair
+        # strands, dress chains, ...) it must NOT be in this set -- otherwise
+        # its vertex group will be dropped during cleanup and the mesh region
+        # driven by that bone ends up with no weights.
         excluded_keywords = {
             "twist", "roll", "jiggle", "jingle", "helper", "hlp",
             "ctrl", "control", "ik", "pole", "target", "end",
             "attach", "prop", "tag", "slot", "socket",
-            "eyelid", "eyebrow", "brow", "lip", "tongue",
-            "cheek", "nose", "ear", "teeth", "gum", "jaw_end",
-            "breast", "pec", "latt", "lattice", "custom",
+            "latt", "lattice", "custom",
             "mch", "org", "wgt", "def_", "corrective",
-            "cloth", "hair", "ponytail", "ribbon", "skirt",
-            "belt", "cape", "chain", "strap", "bag", "hat",
-            "wing", "tail", "antenna",
             "physic", "dynamic", "sim", "collider",
             "camera", "light", "root_motion",
             "bendy", "b_bone", "stretch",
@@ -324,6 +314,18 @@ class HierarchicalIntelligentConsolidator:
         Procesar hueso sin mapping usando SOLO análisis jerárquico
         """
         bone_name = node.bone_name
+        
+        # REGLA ESPECIAL: Breast/Pec → Spine1
+        lower_name = bone_name.lower()
+        if 'breast' in lower_name or 'pec' in lower_name:
+            self.consolidated_mappings[bone_name] = ' Spine1'
+            self.mapping_metadata[bone_name] = {
+                'method': 'breast_to_spine',
+                'inherited_from': bone_name,
+                'weight': 0.85,
+                'depth': 1
+            }
+            return 'sibling_inherited'
         
         # REGLA ESPECIAL: Dedos - usar clasificación Valve
         finger_mapping = self._find_finger_mapping(node)
@@ -457,70 +459,93 @@ class HierarchicalIntelligentConsolidator:
         return None
     
     def _classify_finger_bone(self, bone_name: str) -> Optional[Tuple[str, str]]:
-        """
-        Clasificar un hueso de dedo según el esquema Valve/GTA SA.
-        
+        """Clasificar un hueso de dedo (Valve/GTA SA o XPS/DOA).
+
+        Soporta dos convenciones:
+          - Valve:  `finger0`, `finger01`, `finger3`, `bip01_l_finger4`, ...
+                    finger0 = thumb -> Hand
+                    fingerN sin segmento -> Finger
+                    fingerN con dígito adicional -> Finger01
+          - XPS/DOA: `arm right finger 1a`, `arm right finger 5c`, ...
+                    finger 1 (thumb) -> Hand
+                    finger N segment 'a' -> Finger
+                    finger N segment 'b'/'c'/... -> Finger01
+
         Returns:
             (target_slot, description) o None si no es dedo
-            target_slot: 'Hand', 'Finger', o 'Finger01'
         """
         lower = bone_name.lower()
-        
-        # Detectar lado
+
+        # Detectar lado (más permisivo que antes: acepta espacios alrededor de l/r)
         side = None
-        if 'l_' in lower or '_l' in lower or 'left' in lower:
+        if re.search(r'(?:^|[\s._\-])l(?:eft)?(?:[\s._\-]|$)', lower):
             side = 'L'
-        elif 'r_' in lower or '_r' in lower or 'right' in lower:
+        elif re.search(r'(?:^|[\s._\-])r(?:ight)?(?:[\s._\-]|$)', lower):
             side = 'R'
-        
-        # Extraer número de dedo (solo primer dígito)
-        # finger0 = thumb, finger1 = index, etc.
-        # finger01 = thumb segment 1, finger11 = index segment 1
-        finger_match = re.search(r'finger(\d)', lower)
-        if not finger_match:
-            return None
-        
-        finger_num = int(finger_match.group(1))
-        
-        # Detectar segmento (segundo dígito después del número del dedo)
-        segment_match = re.search(r'finger\d(\d)', lower)
-        segment_num = int(segment_match.group(1)) if segment_match else 0
-        
-        if finger_num == 0:
-            # Pulgar → Hand
-            return ('Hand', f"{side} Hand" if side else "Hand")
-        else:
-            # Otros dedos (1-4)
-            # Segmento 0 (base) → Finger
-            # Segmento 1+ → Finger01
-            if segment_num == 0:
-                # Es la base del dedo (ej: finger1, finger2)
+
+        # 1) Convención XPS/DOA: "finger" + separadores + dígito + separadores + letra a/b/c/...
+        xps_match = re.search(r'finger[\s_\-]+(\d)[\s_\-]*([a-z])', lower)
+        if xps_match:
+            finger_num = int(xps_match.group(1))
+            segment = xps_match.group(2)
+            # DOA: el dedo 1 es el pulgar.
+            if finger_num <= 1:
+                return ('Hand', f"{side} Hand" if side else "Hand")
+            if segment == 'a':
                 return ('Finger', f"{side} Finger" if side else "Finger")
-            else:
-                # Es un segmento del dedo (ej: finger11, finger21)
-                return ('Finger01', f"{side} Finger01" if side else "Finger01")
+            return ('Finger01', f"{side} Finger01" if side else "Finger01")
+
+        # 2) Convención Valve: "finger" pegado a un dígito (con segmento numérico opcional)
+        valve_match = re.search(r'finger(\d)(\d?)', lower)
+        if not valve_match:
+            return None
+
+        finger_num = int(valve_match.group(1))
+        segment_num = int(valve_match.group(2)) if valve_match.group(2) else 0
+
+        if finger_num == 0:
+            return ('Hand', f"{side} Hand" if side else "Hand")
+        if segment_num == 0:
+            return ('Finger', f"{side} Finger" if side else "Finger")
+        return ('Finger01', f"{side} Finger01" if side else "Finger01")
     
     def _find_finger_mapping(self, node: HierarchyNode) -> Optional[Tuple[str, HierarchyNode]]:
-        """
-        Encontrar mapeo específico para huesos de dedos.
-        Usa clasificación Valve: Finger0→Hand, Finger1-4→Finger/Finger01
+        """Encontrar mapeo específico para huesos de dedos.
+
+        Estrategia (en orden):
+          1. Si ya existe otro source mapeado al mismo target (Finger/Finger01),
+             heredar de él.
+          2. Si el target armature tiene un bone que coincide con el slot
+             clasificado (`R Finger`, `L Finger01`, ...), mapear directamente
+             a ese bone. Esto permite riggear dedos XPS/DOA aunque la
+             heurística no haya detectado un Finger base previamente.
         """
         bone_name = node.bone_name
         classification = self._classify_finger_bone(bone_name)
-        
+
         if not classification:
             return None
-        
+
         target_type, expected_target = classification
-        
-        # Buscar si ya existe un mapeo base del tipo correcto
+
+        # 1) Reusar mapeo existente con el mismo target (e.g. Bip01-named rig
+        #    donde sí hubo coincidencia base).
         for src, tgt in self.consolidated_mappings.items():
             if tgt.strip() == expected_target.strip():
-                # Encontrar el nodo del hueso mapeado
                 mapped_node = self.hierarchy.get_node(src)
                 if mapped_node:
                     return (tgt, mapped_node)
-        
+
+        # 2) Buscar el bone real en el target armature (rigs sin Finger base
+        #    detectado por la heurística, como DOA).
+        if self.target_armature and self.target_armature.data:
+            expected_stripped = expected_target.strip().lower()
+            for tbone in self.target_armature.data.bones:
+                if tbone.name.strip().lower() == expected_stripped:
+                    # Usar el propio hueso fuente como "inherited_from" para no
+                    # falsear la metadata.
+                    return (tbone.name, node)
+
         return None
     
     def _find_sibling_mapping(self, node: HierarchyNode) -> Optional[Tuple[str, HierarchyNode]]:

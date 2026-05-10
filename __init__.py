@@ -64,6 +64,24 @@ def register_custom_properties():
         subtype='ANGLE',
         unit='ROTATION'
     )
+    bpy.types.Scene.gta_leg_roll_base_left = FloatProperty(
+        name="_leg_base_L",
+        description="Base de roll para L Thigh (oculto)",
+        default=0.0,
+        options={'HIDDEN'}
+    )
+    bpy.types.Scene.gta_leg_roll_base_right = FloatProperty(
+        name="_leg_base_R",
+        description="Base de roll para R Thigh (oculto)",
+        default=0.0,
+        options={'HIDDEN'}
+    )
+    bpy.types.Scene.gta_leg_roll_has_base = BoolProperty(
+        name="_leg_base_set",
+        description="Indica si la base de piernas fue capturada",
+        default=False,
+        options={'HIDDEN'}
+    )
 
     # Propiedad para ajuste de altura del skin (metros)
     bpy.types.Scene.gta_skin_height = FloatProperty(
@@ -87,6 +105,12 @@ def unregister_custom_properties():
         del bpy.types.Scene.gta_arm_roll_has_base
     if hasattr(bpy.types.Scene, "gta_leg_roll_angle"):
         del bpy.types.Scene.gta_leg_roll_angle
+    if hasattr(bpy.types.Scene, "gta_leg_roll_base_left"):
+        del bpy.types.Scene.gta_leg_roll_base_left
+    if hasattr(bpy.types.Scene, "gta_leg_roll_base_right"):
+        del bpy.types.Scene.gta_leg_roll_base_right
+    if hasattr(bpy.types.Scene, "gta_leg_roll_has_base"):
+        del bpy.types.Scene.gta_leg_roll_has_base
     if hasattr(bpy.types.Scene, "gta_skin_height"):
         del bpy.types.Scene.gta_skin_height
 

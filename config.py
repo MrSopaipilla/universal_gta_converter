@@ -10,17 +10,6 @@ from bpy.props import (
     EnumProperty
 )
 
-# Propiedades globales de la escena
-bpy.types.Scene.gta_leg_roll_angle = FloatProperty(
-    name="Leg Roll Angle",
-    description="Ajustar ángulo de rotación para las piernas (Offset relativo)",
-    default=0.0,
-    min=-45.0,
-    max=45.0,
-    subtype='ANGLE'
-)
-
-
 def poll_armature_objects(self, object):
     """
     Poll function para filtrar solo armatures en los selectores

@@ -71,8 +71,9 @@ EXCLUDED_KEYWORDS = frozenset({
     "twist", "roll", "jiggle", "jingle", "helper", "hlp",
     "ctrl", "control", "ik", "pole", "target", "end",
     "weapon", "attach", "prop", "tag", "slot", "socket",
-    "eyelid", "eyebrow", "brow", "lip", "tongue",
-    "cheek", "nose", "ear", "teeth", "gum", "jaw_end",
+    "eyelid", "eyebrow", "brow", "lip", "lips", "tongue",
+    "cheek", "nose", "ear", "teeth", "gum", "gums", "jaw_end",
+    "mouth", "chin", "jaw", "face", "iris", "pupil", "eyeball",
     "breast", "pec", "latt", "lattice", "custom",
     "mch", "org", "wgt", "def_", "corrective",
     "cloth", "hair", "ponytail", "ribbon", "skirt",
@@ -113,6 +114,28 @@ STRIP_SUFFIXES = [
     ".001", ".002", ".003", ".004", ".005",
     "_001", "_002", "_003", "_004", "_005",
 ]
+
+# Token-level synonyms applied after splitting on separators.
+# Unifies left/right naming and singularizes common plurals.
+TOKEN_SYNONYMS = {
+    "left": "l",
+    "right": "r",
+    "lft": "l",
+    "rgt": "r",
+    "toes": "toe",
+    "fingers": "finger",
+    "hands": "hand",
+    "feet": "foot",
+    "arms": "arm",
+    "legs": "leg",
+}
+
+# Region prefix tokens. When a bone name starts with one of these AND has
+# additional tokens, the region token by itself is too generic and should
+# match its slot only with a strong penalty (it's likely a sub-bone of that region).
+REGION_PREFIX_TOKENS = frozenset({
+    "head", "leg", "arm", "hand", "foot", "body", "torso",
+})
 
 
 # ============================================================================
@@ -156,6 +179,11 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("head", 10), ("head1", 10), ("head_1", 10), ("head01", 10),
         ("bip01_head", 10),
         ("skull", 8), ("cranium", 7),
+        # XPS / DOA convention: the upper half of the neck/head chain is the head bone.
+        ("head_neck_upper", 9), ("head_neck_top", 9), ("head_top", 9),
+        ("head_top_end", 7),
+        # Face root bones used as a head proxy when the rig has no explicit head bone.
+        ("facebase", 8), ("face_base", 8), ("face_root", 8), ("face", 6),
         # Eye direction bones -> map to Head (lower priority than head)
         ("lefteye_dir", 6), ("righteye_dir", 6),
         ("eye_dir", 5), ("eyedir", 5),
@@ -170,6 +198,9 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("l_shoulder", 9), ("shoulder_l", 9),
         ("left_shoulder", 9), ("l_collar", 8), ("collar_l", 8),
         ("left_collar", 8),
+        # XPS-style numbered shoulders: shoulder 1 = clavicle
+        ("l_shoulder_1", 10), ("shoulder_1_l", 10),
+        ("left_shoulder_1", 10),
     ],
     "l_upperarm": [
         ("l_upperarm", 10), ("upperarm_l", 10),
@@ -178,20 +209,23 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("left_arm", 9), ("l_upper_arm", 10), ("upper_arm_l", 10),
         ("leftupleg", 5),  # very low - likely misparse
         ("l_humerus", 7), ("humerus_l", 7),
+        # XPS-style: shoulder 2 = upperarm
+        ("l_shoulder_2", 10), ("shoulder_2_l", 10),
+        ("left_shoulder_2", 10),
     ],
     "l_forearm": [
         ("l_forearm", 10), ("forearm_l", 10),
         ("left_forearm", 10), ("leftforearm", 10),
         ("l_lowerarm", 9), ("lowerarm_l", 9),
         ("left_lowerarm", 9),
-        ("l_elbow", 7), ("elbow_l", 7),
+        ("l_elbow", 8), ("elbow_l", 8), ("left_elbow", 8),
         ("l_radius", 7), ("radius_l", 7),
     ],
     "l_hand": [
         ("l_hand", 10), ("hand_l", 10),
         ("left_hand", 10), ("lefthand", 10),
         ("bip01_l_hand", 10),
-        ("l_wrist", 9), ("wrist_l", 9), ("left_wrist", 9),
+        ("l_wrist", 10), ("wrist_l", 10), ("left_wrist", 10),
         ("l_palm", 7), ("palm_l", 7),
         # Bip01: finger0 is thumb -> maps to Hand
         ("l_finger0", 10), ("finger0_l", 10), ("bip01_l_finger0", 10),
@@ -240,6 +274,9 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("r_shoulder", 9), ("shoulder_r", 9),
         ("right_shoulder", 9), ("r_collar", 8), ("collar_r", 8),
         ("right_collar", 8),
+        # XPS-style numbered shoulders: shoulder 1 = clavicle
+        ("r_shoulder_1", 10), ("shoulder_1_r", 10),
+        ("right_shoulder_1", 10),
     ],
     "r_upperarm": [
         ("r_upperarm", 10), ("upperarm_r", 10),
@@ -247,20 +284,23 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("r_arm", 9), ("arm_r", 9),
         ("right_arm", 9), ("r_upper_arm", 10), ("upper_arm_r", 10),
         ("r_humerus", 7), ("humerus_r", 7),
+        # XPS-style: shoulder 2 = upperarm
+        ("r_shoulder_2", 10), ("shoulder_2_r", 10),
+        ("right_shoulder_2", 10),
     ],
     "r_forearm": [
         ("r_forearm", 10), ("forearm_r", 10),
         ("right_forearm", 10), ("rightforearm", 10),
         ("r_lowerarm", 9), ("lowerarm_r", 9),
         ("right_lowerarm", 9),
-        ("r_elbow", 7), ("elbow_r", 7),
+        ("r_elbow", 8), ("elbow_r", 8), ("right_elbow", 8),
         ("r_radius", 7), ("radius_r", 7),
     ],
     "r_hand": [
         ("r_hand", 10), ("hand_r", 10),
         ("right_hand", 10), ("righthand", 10),
         ("bip01_r_hand", 10),
-        ("r_wrist", 9), ("wrist_r", 9), ("right_wrist", 9),
+        ("r_wrist", 10), ("wrist_r", 10), ("right_wrist", 10),
         ("r_palm", 7), ("palm_r", 7),
         # Bip01: finger0 is thumb -> maps to Hand
         ("r_finger0", 10), ("finger0_r", 10), ("bip01_r_finger0", 10),
@@ -317,13 +357,13 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("l_shin", 9), ("shin_l", 9),
         ("left_shin", 9), ("l_lowerleg", 9), ("lowerleg_l", 9),
         ("left_lowerleg", 9), ("l_lower_leg", 10),
-        ("l_knee", 7), ("knee_l", 7),
+        ("l_knee", 8), ("knee_l", 8), ("left_knee", 8),
         ("l_tibia", 7), ("tibia_l", 7),
     ],
     "l_foot": [
         ("l_foot", 10), ("foot_l", 10),
         ("left_foot", 10), ("leftfoot", 10),
-        ("l_ankle", 8), ("ankle_l", 8),
+        ("l_ankle", 9), ("ankle_l", 9), ("left_ankle", 9),
     ],
     "l_toe": [
         ("l_toe", 10), ("toe_l", 10), ("l_toe0", 10), ("toe0_l", 10),
@@ -346,13 +386,13 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("r_shin", 9), ("shin_r", 9),
         ("right_shin", 9), ("r_lowerleg", 9), ("lowerleg_r", 9),
         ("right_lowerleg", 9), ("r_lower_leg", 10),
-        ("r_knee", 7), ("knee_r", 7),
+        ("r_knee", 8), ("knee_r", 8), ("right_knee", 8),
         ("r_tibia", 7), ("tibia_r", 7),
     ],
     "r_foot": [
         ("r_foot", 10), ("foot_r", 10),
         ("right_foot", 10), ("rightfoot", 10),
-        ("r_ankle", 8), ("ankle_r", 8),
+        ("r_ankle", 9), ("ankle_r", 9), ("right_ankle", 9),
     ],
     "r_toe": [
         ("r_toe", 10), ("toe_r", 10), ("r_toe0", 10), ("toe0_r", 10),
@@ -432,10 +472,24 @@ class HumanoidBoneDetector:
         index: Dict[str, List[Tuple[str, int]]] = {}
         for slot, aliases in ALIAS_DB.items():
             for alias, priority in aliases:
-                key = alias.lower()
-                if key not in index:
-                    index[key] = []
-                index[key].append((slot, priority))
+                # Normalize alias the same way bone names are normalized so
+                # token-level synonyms (left/right -> l/r, plurals, ...) apply
+                # symmetrically on both sides.
+                key = HumanoidBoneDetector.normalize_name(alias)
+                if not key:
+                    continue
+                bucket = index.setdefault(key, [])
+                # Keep highest priority if the same alias appears multiple times
+                # for the same slot.
+                replaced = False
+                for i, (existing_slot, existing_priority) in enumerate(bucket):
+                    if existing_slot == slot:
+                        if priority > existing_priority:
+                            bucket[i] = (slot, priority)
+                        replaced = True
+                        break
+                if not replaced:
+                    bucket.append((slot, priority))
         return index
 
     # ---- Name Normalization ----
@@ -465,6 +519,12 @@ class HumanoidBoneDetector:
 
         # Strip leading/trailing underscores
         n = n.strip('_')
+
+        # Apply token-level synonyms (left->l, right->r, toes->toe, ...)
+        if n:
+            tokens = n.split('_')
+            tokens = [TOKEN_SYNONYMS.get(t, t) for t in tokens]
+            n = '_'.join(tokens)
 
         return n
 
@@ -540,47 +600,65 @@ class HumanoidBoneDetector:
                     priority=priority,
                 ))
 
-        # 2. Substring / contains match (lower priority)
+        # 2. Token-boundary contiguous match.
+        # An alias matches only if its token sequence appears as a contiguous
+        # sub-sequence of the bone's token list. This avoids false positives
+        # like "r_middle" matching inside "upper_middle".
         if not candidates:
-            for alias_key, slot_entries in self._alias_index.items():
-                if len(alias_key) < 3:
-                    continue
-                if alias_key in normalized or normalized in alias_key:
-                    for slot, priority in slot_entries:
-                        # Penalize partial matches
-                        adj_priority = max(1, priority - 3)
-                        candidates.append(BoneCandidate(
-                            original_name=original_name,
-                            normalized_name=normalized,
-                            slot=slot,
-                            confidence=adj_priority / 10.0,
-                            priority=adj_priority,
-                        ))
-
-        # 3. Token-based matching for complex names
-        if not candidates:
-            tokens = set(normalized.split('_'))
+            src_tokens = normalized.split('_')
+            src_count = len(src_tokens)
             side = self.detect_side(original_name)
+            leading_region = src_tokens[0] if src_count > 1 else None
+            if leading_region not in REGION_PREFIX_TOKENS:
+                leading_region = None
 
             for alias_key, slot_entries in self._alias_index.items():
-                alias_tokens = set(alias_key.split('_'))
-                # Need substantial overlap
-                overlap = tokens.intersection(alias_tokens)
-                if len(overlap) >= 2 or (len(overlap) == 1 and len(alias_tokens) == 1):
-                    for slot, priority in slot_entries:
-                        # Verify laterality consistency
-                        slot_side = 'l' if slot.startswith('l_') else ('r' if slot.startswith('r_') else None)
-                        if slot_side and side and slot_side != side:
-                            continue
+                if len(alias_key) < 2:
+                    continue
+                alias_tokens = alias_key.split('_')
+                alias_count = len(alias_tokens)
+                if alias_count > src_count:
+                    continue
 
-                        adj_priority = max(1, priority - 4)
-                        candidates.append(BoneCandidate(
-                            original_name=original_name,
-                            normalized_name=normalized,
-                            slot=slot,
-                            confidence=adj_priority / 10.0,
-                            priority=adj_priority,
-                        ))
+                # Find any contiguous match position
+                match_pos = -1
+                for i in range(src_count - alias_count + 1):
+                    if src_tokens[i:i + alias_count] == alias_tokens:
+                        match_pos = i
+                        break
+                if match_pos < 0:
+                    continue
+
+                # Penalty grows with the number of extra tokens in the source.
+                extra_tokens = src_count - alias_count
+                base_penalty = 2 if extra_tokens == 0 else min(extra_tokens + 1, 5)
+
+                for slot, priority in slot_entries:
+                    # Verify laterality consistency
+                    slot_side = ('l' if slot.startswith('l_')
+                                 else 'r' if slot.startswith('r_') else None)
+                    if slot_side and side and slot_side != side:
+                        continue
+
+                    penalty = base_penalty
+
+                    # If the alias is a single generic region token that just
+                    # happens to be the leading token of the bone (e.g. "head"
+                    # in "head_mouth_upper_middle" or "head_neck_lower"), it is
+                    # almost never the right slot. Heavily penalize.
+                    if (alias_count == 1 and leading_region
+                            and alias_tokens[0] == leading_region
+                            and match_pos == 0):
+                        penalty += 5
+
+                    adj_priority = max(1, priority - penalty)
+                    candidates.append(BoneCandidate(
+                        original_name=original_name,
+                        normalized_name=normalized,
+                        slot=slot,
+                        confidence=adj_priority / 10.0,
+                        priority=adj_priority,
+                    ))
 
         # Deduplicate and sort by priority
         seen_slots: Set[str] = set()
