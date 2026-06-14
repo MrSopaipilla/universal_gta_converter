@@ -156,6 +156,12 @@ class UNIVERSALGTA_OT_load_cached_mapping(Operator):
             return {'FINISHED'}
         
         if ImprovedBoneMappingSystem.apply_cached_mapping_to_settings(cached_data, settings):
+            # Sort bone mappings by precedence (Twist -> Jingle -> Secondary -> Main)
+            try:
+                from .utils.bone_sorting import sort_bone_mappings_in_place
+                sort_bone_mappings_in_place(settings)
+            except Exception as e:
+                print(f"⚠️ Error al ordenar mappings de huesos: {e}")
             self.report({'INFO'}, f"Mapeo cargado desde caché: {len(cached_data.get('mappings', []))} entries")
         else:
             self.report({'WARNING'}, "No se pudieron aplicar mapeos desde caché")

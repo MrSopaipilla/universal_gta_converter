@@ -56,6 +56,13 @@ class UNIVERSALGTA_OT_heuristic_detect(Operator):
         # Correct source bone case to match actual armature naming
         self._correct_source_bone_case(settings)
 
+        # Sort bone mappings by precedence (Twist -> Jingle -> Secondary -> Main)
+        try:
+            from ..utils.bone_sorting import sort_bone_mappings_in_place
+            sort_bone_mappings_in_place(settings)
+        except Exception as e:
+            print(f"⚠️ Error al ordenar mappings de huesos: {e}")
+
         enabled_count = sum(1 for m in settings.bone_mappings if m.enabled)
 
         if result.is_humanoid:

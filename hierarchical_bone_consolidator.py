@@ -238,7 +238,7 @@ class HierarchicalIntelligentConsolidator:
         # its vertex group will be dropped during cleanup and the mesh region
         # driven by that bone ends up with no weights.
         excluded_keywords = {
-            "twist", "roll", "jiggle", "jingle", "helper", "hlp",
+            "jiggle", "jingle", "helper", "hlp",
             "ctrl", "control", "ik", "pole", "target", "end",
             "attach", "prop", "tag", "slot", "socket",
             "latt", "lattice", "custom",

@@ -104,6 +104,13 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
 
         settings = context.scene.universal_gta_settings
         
+        # Sort bone mappings by precedence (Twist -> Jingle -> Secondary -> Main)
+        try:
+            from ..utils.bone_sorting import sort_bone_mappings_in_place
+            sort_bone_mappings_in_place(settings)
+        except Exception as e:
+            print(f"⚠️ Error al ordenar mappings de huesos: {e}")
+        
         if not settings.source_armature or not settings.target_armature:
             self.report({'ERROR'}, "Selecciona source y target armature")
             return {'CANCELLED'}
@@ -1650,6 +1657,7 @@ class UNIVERSALGTA_OT_smart_auto_detect(Operator):
                 'mmd': os.path.join(mapping_dir, 'mmd_bone_mapping.json'),
                 'avatarsdk': os.path.join(mapping_dir, 'avatarsdk_bone_mapping.json'),
                 'goldsrc': os.path.join(mapping_dir, 'goldsrc_mapping.json'),
+                'daz_studio': os.path.join(mapping_dir, 'daz_studio_mapping.json'),
             }
             empty_mapping_file = os.path.join(mapping_dir, 'empty_gta_sa_mapping.json')
 
@@ -1716,10 +1724,20 @@ class UNIVERSALGTA_OT_smart_auto_detect(Operator):
             # Detección especial para L4D: buscar helper bones característicos (hlp_)
             l4d_helper_count = sum(1 for bone in source_bones if 'hlp_' in bone.lower())
             l4d_detected = l4d_helper_count >= 3  # Si hay 3+ helper bones, es L4D
-            
+
             # Detección especial para Mixamo: buscar patrones mixamorig en source bones
             mixamo_detected = any('mixamorig' in bone.lower() for bone in source_bones)
-            
+
+            # Detección especial para DAZ Studio: buscar nombres camelCase característicos
+            _daz_markers = ('thighbend', 'shldrbend', 'forearmBend', 'abdomenlower',
+                            'chestlower', 'necklower', 'lcollar', 'rcollar',
+                            'lshldr', 'rshldr', 'lforearm', 'rforearm')
+            daz_marker_count = sum(
+                1 for bone in source_bones
+                if any(m in bone.lower() for m in _daz_markers)
+            )
+            daz_detected = daz_marker_count >= 3
+
             if l4d_detected and 'valve_l4d' in mapping_files:
                 print(f"[SMART_DETECT] Detectados {l4d_helper_count} helper bones (hlp_*) en source armature - Es L4D!")
                 mapping_file = mapping_files['valve_l4d']
@@ -1729,6 +1747,11 @@ class UNIVERSALGTA_OT_smart_auto_detect(Operator):
                 print(f"[SMART_DETECT] Detectados huesos Mixamo en source armature")
                 mapping_file = mapping_files['mixamo']
                 print(f"[SMART_DETECT] Forzando uso de mapping Mixamo")
+            elif daz_detected and 'daz_studio' in mapping_files:
+                print(f"[SMART_DETECT] Detectados {daz_marker_count} huesos DAZ Studio caracteristicos")
+                mapping_file = mapping_files['daz_studio']
+                best_type = 'daz_studio'
+                print(f"[SMART_DETECT] Forzando uso de mapping DAZ Studio")
             elif best_score >= 0.20 and best_type:  # Reducido de 35% a 20%
                 mapping_file = mapping_files[best_type]
                 print(f"[SMART_DETECT] Seleccionado mapping '{best_type}' con {best_score:.1%} de coincidencia")
@@ -1769,6 +1792,13 @@ class UNIVERSALGTA_OT_smart_auto_detect(Operator):
 
                     # Auto-consolidate by hierarchy
                     consolidate_count = self._run_hierarchy_consolidation(settings)
+                    
+                    # Sort bone mappings by precedence (Twist -> Jingle -> Secondary -> Main)
+                    try:
+                        from ..utils.bone_sorting import sort_bone_mappings_in_place
+                        sort_bone_mappings_in_place(settings)
+                    except Exception as e:
+                        print(f"⚠️ Error al ordenar mappings de huesos: {e}")
                     
                     if result.is_humanoid:
                         self.report({'INFO'},
@@ -1844,11 +1874,19 @@ class UNIVERSALGTA_OT_smart_auto_detect(Operator):
                 'mmd': 'MikuMikuDance',
                 'avatarsdk': 'AvatarSDK',
                 'goldsrc': 'Gold Source',
+                'daz_studio': 'DAZ Studio',
             }
 
             if loaded:
                 # Auto-consolidate by hierarchy after loading preset
                 consolidate_count = self._run_hierarchy_consolidation(settings)
+                
+                # Sort bone mappings by precedence (Twist -> Jingle -> Secondary -> Main)
+                try:
+                    from ..utils.bone_sorting import sort_bone_mappings_in_place
+                    sort_bone_mappings_in_place(settings)
+                except Exception as e:
+                    print(f"⚠️ Error al ordenar mappings de huesos: {e}")
                 
                 readable_type = display_names.get(best_type, best_type or 'empty')
                 self.report({'INFO'},

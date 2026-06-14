@@ -224,6 +224,13 @@ class UNIVERSALGTA_OT_load_mapping(Operator):
                 corrected_count = self.correct_source_bone_case(settings)
                 print(f"[LOAD_MAPPING] {corrected_count} source_bones corregidos al case real del armature")
             
+            # Sort bone mappings by precedence (Twist -> Jingle -> Secondary -> Main)
+            try:
+                from ..utils.bone_sorting import sort_bone_mappings_in_place
+                sort_bone_mappings_in_place(settings)
+            except Exception as e:
+                print(f"⚠️ Error al ordenar mappings de huesos: {e}")
+
             self.report({'INFO'}, f"Cargados {len(settings.bone_mappings)} mapeos")
             return {'FINISHED'}
             

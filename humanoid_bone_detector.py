@@ -85,6 +85,10 @@ EXCLUDED_KEYWORDS = frozenset({
     "proxy", "driver", "action",
 })
 
+# DAZ Studio bones prefixed with these substrings are structural garbage and
+# must never participate in detection or mapping.
+_DAZ_UNUSED_PREFIXES = ("unused", "sin usar", "sin_usar")
+
 # These keywords are noise ONLY if they appear alone or as the entire semantic
 # meaning; bones like "upperarm_twist" should be excluded, but "upperarm" alone is fine.
 EXCLUDED_SUFFIXES = frozenset({
@@ -151,6 +155,8 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("pelvis", 10), ("hips", 10), ("hip", 9),
         ("root_hip", 8), ("cog", 5), ("center_of_gravity", 5),
         ("waist", 6), ("torso_base", 5),
+        # DAZ Studio
+        ("hip", 9),
     ],
 
     # ---- SPINE ----
@@ -158,6 +164,10 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("spine", 10), ("spine_0", 10), ("spine0", 10),
         ("spine_00", 10), ("torso", 7), ("torso_lower", 8),
         ("abdomen", 7), ("body", 5),
+        # XPS/DOA convention: "spine lower" is the spine root.
+        ("spine_lower", 10), ("lower_spine", 10), ("spine_bottom", 9),
+        # DAZ Studio
+        ("abdomen_lower", 10), ("abdomen_upper", 9),
     ],
 
     "spine1": [
@@ -166,6 +176,11 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("spine3", 8), ("spine_3", 8), ("spine03", 8),
         ("chest", 10), ("upper_body", 8), ("torso_upper", 8),
         ("ribcage", 7),
+        # XPS/DOA convention: "spine upper" is Spine1 (upper torso).
+        ("spine_upper", 10), ("upper_spine", 10), ("spine_top", 9),
+        ("chest_upper", 9), ("upper_chest", 9),
+        # DAZ Studio
+        ("chest_lower", 10), ("chest_upper", 9),
     ],
 
     # ---- NECK ----
@@ -201,6 +216,8 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         # XPS-style numbered shoulders: shoulder 1 = clavicle
         ("l_shoulder_1", 10), ("shoulder_1_l", 10),
         ("left_shoulder_1", 10),
+        # DAZ Studio
+        ("l_collar", 10),
     ],
     "l_upperarm": [
         ("l_upperarm", 10), ("upperarm_l", 10),
@@ -212,6 +229,8 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         # XPS-style: shoulder 2 = upperarm
         ("l_shoulder_2", 10), ("shoulder_2_l", 10),
         ("left_shoulder_2", 10),
+        # DAZ Studio
+        ("l_shldr_bend", 10), ("l_shldr_twist", 9),
     ],
     "l_forearm": [
         ("l_forearm", 10), ("forearm_l", 10),
@@ -220,6 +239,8 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("left_lowerarm", 9),
         ("l_elbow", 8), ("elbow_l", 8), ("left_elbow", 8),
         ("l_radius", 7), ("radius_l", 7),
+        # DAZ Studio
+        ("l_forearm_bend", 10), ("l_forearm_twist", 9),
     ],
     "l_hand": [
         ("l_hand", 10), ("hand_l", 10),
@@ -277,6 +298,8 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         # XPS-style numbered shoulders: shoulder 1 = clavicle
         ("r_shoulder_1", 10), ("shoulder_1_r", 10),
         ("right_shoulder_1", 10),
+        # DAZ Studio
+        ("r_collar", 10),
     ],
     "r_upperarm": [
         ("r_upperarm", 10), ("upperarm_r", 10),
@@ -287,6 +310,8 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         # XPS-style: shoulder 2 = upperarm
         ("r_shoulder_2", 10), ("shoulder_2_r", 10),
         ("right_shoulder_2", 10),
+        # DAZ Studio
+        ("r_shldr_bend", 10), ("r_shldr_twist", 9),
     ],
     "r_forearm": [
         ("r_forearm", 10), ("forearm_r", 10),
@@ -295,6 +320,8 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("right_lowerarm", 9),
         ("r_elbow", 8), ("elbow_r", 8), ("right_elbow", 8),
         ("r_radius", 7), ("radius_r", 7),
+        # DAZ Studio
+        ("r_forearm_bend", 10), ("r_forearm_twist", 9),
     ],
     "r_hand": [
         ("r_hand", 10), ("hand_r", 10),
@@ -350,6 +377,8 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("left_upperleg", 9), ("l_upper_leg", 10),
         ("l_hip", 7), ("hip_l", 7),
         ("l_femur", 7), ("femur_l", 7),
+        # DAZ Studio
+        ("l_thigh_bend", 10), ("l_thigh_twist", 9),
     ],
     "l_calf": [
         ("l_calf", 10), ("calf_l", 10),
@@ -359,6 +388,8 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("left_lowerleg", 9), ("l_lower_leg", 10),
         ("l_knee", 8), ("knee_l", 8), ("left_knee", 8),
         ("l_tibia", 7), ("tibia_l", 7),
+        # DAZ Studio
+        ("l_shin", 10),
     ],
     "l_foot": [
         ("l_foot", 10), ("foot_l", 10),
@@ -369,6 +400,8 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("l_toe", 10), ("toe_l", 10), ("l_toe0", 10), ("toe0_l", 10),
         ("left_toe", 10), ("lefttoebase", 10), ("lefttoe", 10),
         ("l_ball", 7), ("ball_l", 7),
+        # DAZ Studio
+        ("l_metatarsals", 10), ("l_big_toe", 8),
     ],
 
     # ---- RIGHT LEG ----
@@ -379,6 +412,8 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("right_upperleg", 9), ("r_upper_leg", 10),
         ("r_hip", 7), ("hip_r", 7),
         ("r_femur", 7), ("femur_r", 7),
+        # DAZ Studio
+        ("r_thigh_bend", 10), ("r_thigh_twist", 9),
     ],
     "r_calf": [
         ("r_calf", 10), ("calf_r", 10),
@@ -388,6 +423,8 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("right_lowerleg", 9), ("r_lower_leg", 10),
         ("r_knee", 8), ("knee_r", 8), ("right_knee", 8),
         ("r_tibia", 7), ("tibia_r", 7),
+        # DAZ Studio
+        ("r_shin", 10),
     ],
     "r_foot": [
         ("r_foot", 10), ("foot_r", 10),
@@ -398,6 +435,8 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("r_toe", 10), ("toe_r", 10), ("r_toe0", 10), ("toe0_r", 10),
         ("right_toe", 10), ("righttoebase", 10), ("righttoe", 10),
         ("r_ball", 7), ("ball_r", 7),
+        # DAZ Studio
+        ("r_metatarsals", 10), ("r_big_toe", 8),
     ],
 }
 
@@ -511,6 +550,10 @@ class HumanoidBoneDetector:
                 n = n[:-len(suffix)]
                 break
 
+        # Split camelCase into underscore-separated tokens so that DAZ names
+        # like "lThighBend" become "l_thigh_bend" and hit the alias DB.
+        n = re.sub(r'([a-z])([A-Z])', r'\1_\2', n).lower()
+
         # Unify separators: replace dots, dashes, spaces with underscores
         n = re.sub(r'[\.\-\s]+', '_', n)
 
@@ -550,6 +593,11 @@ class HumanoidBoneDetector:
         """Check if a bone should be excluded based on keywords."""
         lower = name.lower()
         normalized = HumanoidBoneDetector.normalize_name(name)
+
+        # DAZ Studio marks expendable bones with these prefixes — skip immediately.
+        for prefix in _DAZ_UNUSED_PREFIXES:
+            if lower.startswith(prefix):
+                return True
 
         # Check if entire name is an excluded keyword
         if normalized in EXCLUDED_KEYWORDS:
