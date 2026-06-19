@@ -57,12 +57,38 @@ class BoneMappingItem(PropertyGroup):
                                    description="If True, this mapping is for weight transfer only, not for positioning")
 
 
+def update_jaw_movement(self, context):
+    """Actualiza los mappings de mandibula inmediatamente al cambiar el checkbox."""
+    jaw_keywords = ("jaw", "chin", "mouth", "tongue", "mandib", "lowerjaw", "bip_jaw", "bip_chin", "bip_mouth")
+    if self.jaw_movement:
+        # Marcado: restaurar target 'Jaw' para bones que suenen a mandibula
+        for mapping in self.bone_mappings:
+            if mapping.target_bone == " Head":
+                src_lower = mapping.source_bone.lower()
+                if any(kw in src_lower for kw in jaw_keywords):
+                    mapping.target_bone = "Jaw"
+    else:
+        # Desmarcado: redirigir cualquier mapping con target 'Jaw' a ' Head'
+        for mapping in self.bone_mappings:
+            if mapping.target_bone.strip() == "Jaw":
+                mapping.target_bone = " Head"
+
+
 class UniversalGTASettings(PropertyGroup):
     preserve_vertex_data: BoolProperty(
         name="Preservar Vertex Colors / Atributos",
         description="No eliminar vertex colors y atributos de geometría durante la conversión",
         default=False
     )
+
+    jaw_movement: BoolProperty(
+        name="¿Movimiento de mandibula?",
+        description="Si está marcado, el hueso de mandíbula/boca se mapea al hueso 'Jaw' de GTA SA. "
+                    "Si no está marcado, sus pesos se fusionan con ' Head' como hueso adicional sin movimiento independiente",
+        default=False,
+        update=update_jaw_movement
+    )
+
     """Configuracion principal del addon"""
     
     # Espaciado

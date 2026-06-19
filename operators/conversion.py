@@ -929,6 +929,9 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
             # Ignorar si source y target son iguales
             if source == target:
                 continue
+            # Redirigir hueso jaw a Head si jaw_movement está desactivado
+            if not getattr(settings, 'jaw_movement', False) and target.strip() == "Jaw":
+                target = " Head"
             if target not in target_to_sources:
                 target_to_sources[target] = []
             if source not in target_to_sources[target]:
@@ -1046,6 +1049,11 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
             source_bone = mapping.source_bone
             target_bone = mapping.target_bone
 
+            # Si jaw_movement está desactivado, omitir constraint para el hueso Jaw
+            # (sus pesos ya fueron fusionados con Head en create_weight_mix_modifiers_ultimate)
+            if not getattr(settings, 'jaw_movement', False) and target_bone.strip() == "Jaw":
+                continue
+
             # Verificar que ambos huesos existen
             if source_bone not in source_bones or target_bone not in target_bones:
                 continue
@@ -1129,9 +1137,13 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
         for mapping in settings.bone_mappings:
             if not mapping.enabled or not mapping.source_bone or not mapping.target_bone:
                 continue
-            if mapping.target_bone not in target_bones:
+            effective_target = mapping.target_bone
+            # Redirigir hueso jaw a Head si jaw_movement está desactivado
+            if not getattr(settings, 'jaw_movement', False) and effective_target.strip() == "Jaw":
+                effective_target = " Head"
+            if effective_target not in target_bones:
                 continue
-            mapping_table[mapping.source_bone] = mapping.target_bone
+            mapping_table[mapping.source_bone] = effective_target
 
         if not mapping_table:
             print("⚠️  Sin mappings válidos, omitiendo actualización de vertex groups")
@@ -1776,7 +1788,10 @@ class UNIVERSALGTA_OT_smart_auto_detect(Operator):
                     for entry in mappings_data:
                         m = settings.bone_mappings.add()
                         m.source_bone = entry["source_bone"]
-                        m.target_bone = entry["target_bone"]
+                        raw_target = entry["target_bone"]
+                        if not getattr(settings, 'jaw_movement', False) and raw_target.strip() == "Jaw":
+                            raw_target = " Head"
+                        m.target_bone = raw_target
                         m.enabled = entry["enabled"]
                         m.detection_method = entry["detection_method"]
                         m.confidence = entry["confidence"]
@@ -1845,7 +1860,10 @@ class UNIVERSALGTA_OT_smart_auto_detect(Operator):
                         for entry in data['mappings']:
                             m = settings.bone_mappings.add()
                             m.source_bone = entry.get('source_bone', '')
-                            m.target_bone = entry.get('target_bone', '')
+                            raw_target = entry.get('target_bone', '')
+                            if not getattr(settings, 'jaw_movement', False) and raw_target.strip() == "Jaw":
+                                raw_target = " Head"
+                            m.target_bone = raw_target
                             m.enabled = entry.get('enabled', True)
                             m.detection_method = entry.get('detection_method', 'Manual')
                             m.confidence = entry.get('confidence', 1.0)

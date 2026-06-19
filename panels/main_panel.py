@@ -173,6 +173,9 @@ class UNIVERSALGTA_PT_MainPanel(Panel):
         preserve_row = preserve_box.row()
         preserve_row.prop(settings, "preserve_vertex_data", 
              text="Preservar Vertex Colors / Atributos")
+        jaw_row = preserve_box.row()
+        jaw_row.prop(settings, "jaw_movement",
+             text="¿Movimiento de mandibula?")
         raster_row = preserve_box.row()
         raster_row.prop(settings, "material_process_mode", expand=True)
         if settings.material_process_mode == 'BAKE':
