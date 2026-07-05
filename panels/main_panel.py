@@ -180,6 +180,9 @@ class UNIVERSALGTA_PT_MainPanel(Panel):
         raster_row.prop(settings, "material_process_mode", expand=True)
         if settings.material_process_mode == 'BAKE':
              raster_row.prop(settings, "bake_resolution", text="")
+        # proximity_row = preserve_box.row()
+        # proximity_row.prop(settings, "proximity_weight_transfer",
+        #      text="Proximity Weight Transfer (Experimental)")
 
 class UNIVERSALGTA_PT_AdvancedMappingPanel(Panel):
     """Panel de mapeo avanzado"""

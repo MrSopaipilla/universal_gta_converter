@@ -6,7 +6,7 @@ import math
 def register_properties():
     bpy.types.Scene.gta_arm_angle = FloatProperty(
         name="Arm Angle",
-        description="Ángulo de rotación para los brazos (+ derecho, - izquierdo)",
+        description="Valores positivos separan los brazos — valores negativos los juntan",
         default=0.0,
         min=-90.0,
         max=90.0,

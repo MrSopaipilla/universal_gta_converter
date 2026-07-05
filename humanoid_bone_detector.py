@@ -79,7 +79,8 @@ EXCLUDED_KEYWORDS = frozenset({
     "cloth", "hair", "ponytail", "ribbon", "skirt",
     "belt", "cape", "chain", "strap", "bag", "hat",
     "wing", "tail", "antenna",
-    "physic", "dynamic", "sim", "collider",
+    "sleeve", "sling", "hem",
+    "physic", "dynamic", "sim", "collider", "phy",
     "camera", "light", "root_motion",
     "bendy", "b_bone", "stretch",
     "proxy", "driver", "action",
@@ -94,7 +95,7 @@ _DAZ_UNUSED_PREFIXES = ("unused", "sin usar", "sin_usar")
 EXCLUDED_SUFFIXES = frozenset({
     "_twist", "_roll", "_helper", "_hlp", "_ik", "_pole",
     "_target", "_end", "_ctrl", "_control", "_jiggle",
-    "_corrective", "_bendy", "_stretch", "_proxy",
+    "_corrective", "_bendy", "_stretch", "_proxy", "_phy",
     "twist", "roll",
 })
 
@@ -108,6 +109,7 @@ STRIP_PREFIXES = [
     "chr_", "chr-", "char_", "char-",
     "rig_", "rig-", "rig.",
     "armature_",
+    "c_",
 ]
 
 # Suffixes stripped during normalization
@@ -155,6 +157,23 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("pelvis", 10), ("hips", 10), ("hip", 9),
         ("root_hip", 8), ("cog", 5), ("center_of_gravity", 5),
         ("waist", 6), ("torso_base", 5),
+        # Mixamo
+        ("mixamorig_hips", 10), ("mixamorig9_hips", 10),
+        # Unreal Mannequin
+        ("pelvis", 10), ("root", 4),
+        # iClone / CC
+        ("cc_base_hip", 10), ("cc_base_pelvis", 10),
+        # Unity Humanoid
+        ("hips", 10),
+        # Rokoko / Smartsuit
+        ("hip", 9), ("hips_joint", 9),
+        # MMD
+        ("sentar", 8), ("lower_body", 8), ("lowerbody", 8),
+        # RE Engine (RE2/RE3/RE7/RE8/DMC5/RE4R)
+        ("hips", 10),
+        # Generic
+        ("bip_pelvis", 10), ("bip01_pelvis", 10), ("character1_hips", 10),
+        ("cog", 5), ("gravity", 4), ("master", 3),
         # DAZ Studio
         ("hip", 9),
     ],
@@ -164,8 +183,24 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("spine", 10), ("spine_0", 10), ("spine0", 10),
         ("spine_00", 10), ("torso", 7), ("torso_lower", 8),
         ("abdomen", 7), ("body", 5),
-        # XPS/DOA convention: "spine lower" is the spine root.
+        # XPS/DOA convention
         ("spine_lower", 10), ("lower_spine", 10), ("spine_bottom", 9),
+        # Mixamo
+        ("mixamorig_spine", 10), ("mixamorig9_spine", 10),
+        ("mixamorig_spine1", 9), ("mixamorig9_spine1", 9),
+        # Unreal Mannequin
+        ("spine_01", 10), ("spine_1", 10),
+        # iClone / CC
+        ("cc_base_waist", 10), ("cc_base_spine01", 10),
+        # Rigify
+        ("spine_fk", 9), ("torso_fk", 8),
+        # MMD
+        ("upper_body", 8), ("upperbody", 8),
+        # RE Engine (all games) - Spine_0 normalizes to spine_0
+        ("spine_0", 10),
+        # Generic
+        ("bip_spine", 10), ("bip01_spine", 10),
+        ("character1_spine", 10),
         # DAZ Studio
         ("abdomen_lower", 10), ("abdomen_upper", 9),
     ],
@@ -176,9 +211,23 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("spine3", 8), ("spine_3", 8), ("spine03", 8),
         ("chest", 10), ("upper_body", 8), ("torso_upper", 8),
         ("ribcage", 7),
-        # XPS/DOA convention: "spine upper" is Spine1 (upper torso).
+        # XPS/DOA convention
         ("spine_upper", 10), ("upper_spine", 10), ("spine_top", 9),
         ("chest_upper", 9), ("upper_chest", 9),
+        # Mixamo
+        ("mixamorig_spine2", 10), ("mixamorig9_spine2", 10),
+        ("mixamorig_spine1", 9), ("mixamorig9_spine1", 9),
+        # Unreal Mannequin
+        ("spine_02", 10), ("spine_03", 9),
+        # iClone / CC
+        ("cc_base_spine02", 10),
+        # Rokoko
+        ("chest_joint", 9),
+        # RE Engine - Spine_1/Spine_2/Chest all map here
+        ("spine_1", 10), ("spine_2", 9), ("chest_1", 9),
+        # Generic
+        ("bip_spine1", 10), ("bip01_spine1", 10),
+        ("character1_spine1", 10), ("upper_chest", 9),
         # DAZ Studio
         ("chest_lower", 10), ("chest_upper", 9),
     ],
@@ -187,6 +236,21 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
     "neck": [
         ("neck", 10), ("neck1", 10), ("neck_1", 10), ("neck01", 10),
         ("neck_01", 10), ("cervical", 7),
+        # Mixamo
+        ("mixamorig_neck", 10), ("mixamorig9_neck", 10),
+        # Unreal Mannequin
+        ("neck_01", 10),
+        # iClone / CC
+        ("cc_base_neck", 10),
+        # Rigify
+        ("neck_fk", 9),
+        # RE Engine (Neck / Neck_1 both normalize to neck / neck_1)
+        ("neck_1", 9),
+        # Generic
+        ("bip_neck", 10), ("bip01_neck", 10),
+        ("character1_neck", 10), ("neckbase", 9), ("neck_base", 9),
+        # MMD
+        ("首", 8),
     ],
 
     # ---- HEAD ----
@@ -194,12 +258,24 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("head", 10), ("head1", 10), ("head_1", 10), ("head01", 10),
         ("bip01_head", 10),
         ("skull", 8), ("cranium", 7),
-        # XPS / DOA convention: the upper half of the neck/head chain is the head bone.
+        # XPS / DOA convention
         ("head_neck_upper", 9), ("head_neck_top", 9), ("head_top", 9),
         ("head_top_end", 7),
-        # Face root bones used as a head proxy when the rig has no explicit head bone.
+        # Mixamo
+        ("mixamorig_head", 10), ("mixamorig9_head", 10),
+        # Unreal Mannequin
+        ("head", 10),
+        # iClone / CC
+        ("cc_base_head", 10),
+        # Rigify
+        ("head_fk", 9),
+        # Generic
+        ("bip_head", 10), ("character1_head", 10),
+        # MMD
+        ("頭", 8),
+        # Face root bones used as a head proxy
         ("facebase", 8), ("face_base", 8), ("face_root", 8), ("face", 6),
-        # Eye direction bones -> map to Head (lower priority than head)
+        # Eye direction bones -> low priority
         ("lefteye_dir", 6), ("righteye_dir", 6),
         ("eye_dir", 5), ("eyedir", 5),
         ("lefteye", 5), ("righteye", 5),
@@ -216,6 +292,17 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         # XPS-style numbered shoulders: shoulder 1 = clavicle
         ("l_shoulder_1", 10), ("shoulder_1_l", 10),
         ("left_shoulder_1", 10),
+        # Mixamo
+        ("mixamorig_leftshoulder", 10), ("mixamorig9_leftshoulder", 10),
+        # Unreal Mannequin
+        ("clavicle_l", 10),
+        # iClone / CC
+        ("cc_base_l_clavicle", 10),
+        # RE Engine (RE2/RE3 and RE7/RE8/DMC5/RE4R share this)
+        ("clavicle_l", 10),
+        # Generic
+        ("bip_l_clavicle", 10), ("bip01_l_clavicle", 10),
+        ("character1_leftshoulder", 10),
         # DAZ Studio
         ("l_collar", 10),
     ],
@@ -229,6 +316,21 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         # XPS-style: shoulder 2 = upperarm
         ("l_shoulder_2", 10), ("shoulder_2_l", 10),
         ("left_shoulder_2", 10),
+        # Mixamo
+        ("mixamorig_leftarm", 10), ("mixamorig9_leftarm", 10),
+        # Unreal Mannequin
+        ("upperarm_l", 10),
+        # iClone / CC
+        ("cc_base_l_upperarm", 10),
+        # Rigify
+        ("upper_arm_fk_l", 9), ("upper_arm_l", 10),
+        # Generic
+        ("bip_l_upperarm", 10), ("bip01_l_upperarm", 10),
+        ("character1_leftarm", 10),
+        # MMD
+        ("左腕", 8),
+        # RE Engine RE2/RE3: Arm_L (normalizes to arm_l) already covered above
+        # RE Engine RE7/RE8/DMC5/RE4R: UpperArm_L → upper_arm_l already covered
         # DAZ Studio
         ("l_shldr_bend", 10), ("l_shldr_twist", 9),
     ],
@@ -237,8 +339,24 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("left_forearm", 10), ("leftforearm", 10),
         ("l_lowerarm", 9), ("lowerarm_l", 9),
         ("left_lowerarm", 9),
+        ("lower_arm_l", 10), ("l_lower_arm", 10),
         ("l_elbow", 8), ("elbow_l", 8), ("left_elbow", 8),
         ("l_radius", 7), ("radius_l", 7),
+        # Mixamo
+        ("mixamorig_leftforearm", 10), ("mixamorig9_leftforearm", 10),
+        # Unreal Mannequin
+        ("lowerarm_l", 10),
+        # iClone / CC
+        ("cc_base_l_forearm", 10),
+        # Rigify
+        ("forearm_fk_l", 9), ("lower_arm_fk_l", 9),
+        # Generic
+        ("bip_l_forearm", 10), ("bip01_l_forearm", 10),
+        ("character1_leftforearm", 10),
+        # MMD
+        ("左ひじ", 8),
+        # RE Engine RE2/RE3: ForeArm_L → forearm_l already covered
+        # RE Engine RE7/RE8/DMC5/RE4R: LowerArm_L → lower_arm_l already covered
         # DAZ Studio
         ("l_forearm_bend", 10), ("l_forearm_twist", 9),
     ],
@@ -250,6 +368,22 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("l_palm", 7), ("palm_l", 7),
         # Bip01: finger0 is thumb -> maps to Hand
         ("l_finger0", 10), ("finger0_l", 10), ("bip01_l_finger0", 10),
+        # VRM: thumb proximal
+        ("thumb_proximal_l", 10), ("l_thumb_proximal", 10),
+        # RE Engine: Finger0_L_0 (thumb base) → finger0_l_0
+        ("finger0_l_0", 10),
+        # Mixamo
+        ("mixamorig_lefthand", 10), ("mixamorig9_lefthand", 10),
+        # Unreal Mannequin
+        ("hand_l", 10),
+        # iClone / CC
+        ("cc_base_l_hand", 10),
+        # Rigify
+        ("hand_fk_l", 9),
+        # Generic
+        ("bip_l_hand", 10), ("character1_lefthand", 10),
+        # MMD
+        ("左手首", 8),
     ],
     "l_finger": [
         # Ring finger (primary target for GTA SA)
@@ -257,17 +391,33 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("l_ring_0", 10), ("l_ring_1", 9), ("l_ring0", 10),
         ("lefthandring1", 10), ("l_ring", 9), ("ring_l", 9),
         ("bip01_l_finger3", 10),
+        # VRM: ring proximal
+        ("ring_proximal_l", 10), ("l_ring_proximal", 10),
+        # RE Engine: Finger3_L_0 (ring base) → finger3_l_0
+        ("finger3_l_0", 10),
         # Middle finger (fallback)
         ("l_finger2", 8), ("finger2_l", 8),
         ("l_middle_0", 8), ("l_middle_1", 7), ("l_middle0", 8),
         ("lefthandmiddle1", 8), ("l_middle", 7), ("middle_l", 7),
         ("bip01_l_finger2", 8),
+        # VRM: middle proximal
+        ("middle_proximal_l", 8), ("l_middle_proximal", 8),
+        # RE Engine: Finger2_L_0 (middle base) → finger2_l_0
+        ("finger2_l_0", 8),
         # Index (low priority)
         ("l_index_0", 5), ("l_index_1", 4),
         ("lefthandindex1", 5),
-        # Pinky (low priority)
+        # VRM: index proximal
+        ("index_proximal_l", 5), ("l_index_proximal", 5),
+        # RE Engine: Finger1_L_0 (index base) → finger1_l_0
+        ("finger1_l_0", 5),
+        # Pinky/little (low priority)
         ("l_finger4", 6), ("finger4_l", 6),
         ("bip01_l_finger4", 6),
+        # VRM: little proximal
+        ("little_proximal_l", 6), ("l_little_proximal", 6),
+        # RE Engine: Finger4_L_0 (pinky base) → finger4_l_0
+        ("finger4_l_0", 6),
     ],
     "l_finger01": [
         # Ring finger tip (primary target for GTA SA)
@@ -275,17 +425,37 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("l_ring_2", 10), ("l_ring_3", 9), ("l_ring1", 10),
         ("lefthandring2", 10), ("lefthandring3", 9),
         ("bip01_l_finger31", 10),
+        # VRM: ring intermediate/distal
+        ("ring_intermediate_l", 10), ("ring_distal_l", 9),
+        ("l_ring_intermediate", 10), ("l_ring_distal", 9),
+        # RE Engine: Finger3_L_1 / Finger3_L_2 → finger3_l_1 / finger3_l_2
+        ("finger3_l_1", 10), ("finger3_l_2", 9),
         # Middle finger tip (fallback)
         ("l_finger21", 8), ("finger21_l", 8),
         ("l_middle_2", 8), ("l_middle_3", 7), ("l_middle1", 8),
         ("lefthandmiddle2", 8), ("lefthandmiddle3", 7),
         ("bip01_l_finger21", 8),
+        # VRM: middle intermediate/distal
+        ("middle_intermediate_l", 8), ("middle_distal_l", 7),
+        ("l_middle_intermediate", 8), ("l_middle_distal", 7),
+        # RE Engine: Finger2_L_1 / Finger2_L_2
+        ("finger2_l_1", 8), ("finger2_l_2", 7),
         # Index tip (low priority)
         ("l_index_2", 5), ("l_index_3", 4),
         ("lefthandindex2", 5),
-        # Pinky tip (low priority)
+        # VRM: index intermediate/distal
+        ("index_intermediate_l", 5), ("index_distal_l", 4),
+        ("l_index_intermediate", 5), ("l_index_distal", 4),
+        # RE Engine: Finger1_L_1 / Finger1_L_2
+        ("finger1_l_1", 5), ("finger1_l_2", 4),
+        # Pinky/little tip (low priority)
         ("l_finger41", 6), ("finger41_l", 6),
         ("bip01_l_finger41", 6),
+        # VRM: little intermediate/distal
+        ("little_intermediate_l", 6), ("little_distal_l", 5),
+        ("l_little_intermediate", 6), ("l_little_distal", 5),
+        # RE Engine: Finger4_L_1 / Finger4_L_2
+        ("finger4_l_1", 6), ("finger4_l_2", 5),
     ],
 
     # ---- RIGHT ARM ----
@@ -298,6 +468,17 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         # XPS-style numbered shoulders: shoulder 1 = clavicle
         ("r_shoulder_1", 10), ("shoulder_1_r", 10),
         ("right_shoulder_1", 10),
+        # Mixamo
+        ("mixamorig_rightshoulder", 10), ("mixamorig9_rightshoulder", 10),
+        # Unreal Mannequin
+        ("clavicle_r", 10),
+        # iClone / CC
+        ("cc_base_r_clavicle", 10),
+        # RE Engine (RE2/RE3 and RE7/RE8/DMC5/RE4R share this)
+        ("clavicle_r", 10),
+        # Generic
+        ("bip_r_clavicle", 10), ("bip01_r_clavicle", 10),
+        ("character1_rightshoulder", 10),
         # DAZ Studio
         ("r_collar", 10),
     ],
@@ -310,6 +491,21 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         # XPS-style: shoulder 2 = upperarm
         ("r_shoulder_2", 10), ("shoulder_2_r", 10),
         ("right_shoulder_2", 10),
+        # Mixamo
+        ("mixamorig_rightarm", 10), ("mixamorig9_rightarm", 10),
+        # Unreal Mannequin
+        ("upperarm_r", 10),
+        # iClone / CC
+        ("cc_base_r_upperarm", 10),
+        # Rigify
+        ("upper_arm_fk_r", 9), ("upper_arm_r", 10),
+        # Generic
+        ("bip_r_upperarm", 10), ("bip01_r_upperarm", 10),
+        ("character1_rightarm", 10),
+        # MMD
+        ("右腕", 8),
+        # RE Engine RE2/RE3: Arm_R → arm_r already covered
+        # RE Engine RE7/RE8/DMC5/RE4R: UpperArm_R → upper_arm_r already covered
         # DAZ Studio
         ("r_shldr_bend", 10), ("r_shldr_twist", 9),
     ],
@@ -318,8 +514,24 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("right_forearm", 10), ("rightforearm", 10),
         ("r_lowerarm", 9), ("lowerarm_r", 9),
         ("right_lowerarm", 9),
+        ("lower_arm_r", 10), ("r_lower_arm", 10),
         ("r_elbow", 8), ("elbow_r", 8), ("right_elbow", 8),
         ("r_radius", 7), ("radius_r", 7),
+        # Mixamo
+        ("mixamorig_rightforearm", 10), ("mixamorig9_rightforearm", 10),
+        # Unreal Mannequin
+        ("lowerarm_r", 10),
+        # iClone / CC
+        ("cc_base_r_forearm", 10),
+        # Rigify
+        ("forearm_fk_r", 9), ("lower_arm_fk_r", 9),
+        # Generic
+        ("bip_r_forearm", 10), ("bip01_r_forearm", 10),
+        ("character1_rightforearm", 10),
+        # MMD
+        ("右ひじ", 8),
+        # RE Engine RE2/RE3: ForeArm_R → forearm_r already covered
+        # RE Engine RE7/RE8/DMC5/RE4R: LowerArm_R → lower_arm_r already covered
         # DAZ Studio
         ("r_forearm_bend", 10), ("r_forearm_twist", 9),
     ],
@@ -331,6 +543,22 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("r_palm", 7), ("palm_r", 7),
         # Bip01: finger0 is thumb -> maps to Hand
         ("r_finger0", 10), ("finger0_r", 10), ("bip01_r_finger0", 10),
+        # VRM: thumb proximal
+        ("thumb_proximal_r", 10), ("r_thumb_proximal", 10),
+        # RE Engine: Finger0_R_0 (thumb base) → finger0_r_0
+        ("finger0_r_0", 10),
+        # Mixamo
+        ("mixamorig_righthand", 10), ("mixamorig9_righthand", 10),
+        # Unreal Mannequin
+        ("hand_r", 10),
+        # iClone / CC
+        ("cc_base_r_hand", 10),
+        # Rigify
+        ("hand_fk_r", 9),
+        # Generic
+        ("bip_r_hand", 10), ("character1_righthand", 10),
+        # MMD
+        ("右手首", 8),
     ],
     "r_finger": [
         # Ring finger (primary target for GTA SA)
@@ -338,17 +566,33 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("r_ring_0", 10), ("r_ring_1", 9), ("r_ring0", 10),
         ("righthandring1", 10), ("r_ring", 9), ("ring_r", 9),
         ("bip01_r_finger3", 10),
+        # VRM: ring proximal
+        ("ring_proximal_r", 10), ("r_ring_proximal", 10),
+        # RE Engine: Finger3_R_0 (ring base) → finger3_r_0
+        ("finger3_r_0", 10),
         # Middle finger (fallback)
         ("r_finger2", 8), ("finger2_r", 8),
         ("r_middle_0", 8), ("r_middle_1", 7), ("r_middle0", 8),
         ("righthandmiddle1", 8), ("r_middle", 7), ("middle_r", 7),
         ("bip01_r_finger2", 8),
+        # VRM: middle proximal
+        ("middle_proximal_r", 8), ("r_middle_proximal", 8),
+        # RE Engine: Finger2_R_0 (middle base) → finger2_r_0
+        ("finger2_r_0", 8),
         # Index (low priority)
         ("r_index_0", 5), ("r_index_1", 4),
         ("righthandindex1", 5),
-        # Pinky (low priority)
+        # VRM: index proximal
+        ("index_proximal_r", 5), ("r_index_proximal", 5),
+        # RE Engine: Finger1_R_0 (index base) → finger1_r_0
+        ("finger1_r_0", 5),
+        # Pinky/little (low priority)
         ("r_finger4", 6), ("finger4_r", 6),
         ("bip01_r_finger4", 6),
+        # VRM: little proximal
+        ("little_proximal_r", 6), ("r_little_proximal", 6),
+        # RE Engine: Finger4_R_0 (pinky base) → finger4_r_0
+        ("finger4_r_0", 6),
     ],
     "r_finger01": [
         # Ring finger tip (primary target for GTA SA)
@@ -356,17 +600,37 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("r_ring_2", 10), ("r_ring_3", 9), ("r_ring1", 10),
         ("righthandring2", 10), ("righthandring3", 9),
         ("bip01_r_finger31", 10),
+        # VRM: ring intermediate/distal
+        ("ring_intermediate_r", 10), ("ring_distal_r", 9),
+        ("r_ring_intermediate", 10), ("r_ring_distal", 9),
+        # RE Engine: Finger3_R_1 / Finger3_R_2
+        ("finger3_r_1", 10), ("finger3_r_2", 9),
         # Middle finger tip (fallback)
         ("r_finger21", 8), ("finger21_r", 8),
         ("r_middle_2", 8), ("r_middle_3", 7), ("r_middle1", 8),
         ("righthandmiddle2", 8), ("righthandmiddle3", 7),
         ("bip01_r_finger21", 8),
+        # VRM: middle intermediate/distal
+        ("middle_intermediate_r", 8), ("middle_distal_r", 7),
+        ("r_middle_intermediate", 8), ("r_middle_distal", 7),
+        # RE Engine: Finger2_R_1 / Finger2_R_2
+        ("finger2_r_1", 8), ("finger2_r_2", 7),
         # Index tip (low priority)
         ("r_index_2", 5), ("r_index_3", 4),
         ("righthandindex2", 5),
-        # Pinky tip (low priority)
+        # VRM: index intermediate/distal
+        ("index_intermediate_r", 5), ("index_distal_r", 4),
+        ("r_index_intermediate", 5), ("r_index_distal", 4),
+        # RE Engine: Finger1_R_1 / Finger1_R_2
+        ("finger1_r_1", 5), ("finger1_r_2", 4),
+        # Pinky/little tip (low priority)
         ("r_finger41", 6), ("finger41_r", 6),
         ("bip01_r_finger41", 6),
+        # VRM: little intermediate/distal
+        ("little_intermediate_r", 6), ("little_distal_r", 5),
+        ("r_little_intermediate", 6), ("r_little_distal", 5),
+        # RE Engine: Finger4_R_1 / Finger4_R_2
+        ("finger4_r_1", 6), ("finger4_r_2", 5),
     ],
 
     # ---- LEFT LEG ----
@@ -375,8 +639,23 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("left_thigh", 10), ("leftupleg", 10),
         ("l_upperleg", 9), ("upperleg_l", 9),
         ("left_upperleg", 9), ("l_upper_leg", 10),
+        ("upper_leg_l", 10),
         ("l_hip", 7), ("hip_l", 7),
         ("l_femur", 7), ("femur_l", 7),
+        # Mixamo
+        ("mixamorig_leftupleg", 10), ("mixamorig9_leftupleg", 10),
+        # Unreal Mannequin
+        ("thigh_l", 10),
+        # iClone / CC
+        ("cc_base_l_thigh", 10),
+        # Rigify
+        ("upper_leg_fk_l", 9), ("thigh_fk_l", 9),
+        # Generic
+        ("bip_l_thigh", 10), ("bip01_l_thigh", 10),
+        ("character1_leftupleg", 10),
+        # MMD
+        ("左足", 8),
+        # RE Engine: Thigh_L → thigh_l already covered above
         # DAZ Studio
         ("l_thigh_bend", 10), ("l_thigh_twist", 9),
     ],
@@ -386,8 +665,27 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("l_shin", 9), ("shin_l", 9),
         ("left_shin", 9), ("l_lowerleg", 9), ("lowerleg_l", 9),
         ("left_lowerleg", 9), ("l_lower_leg", 10),
+        ("lower_leg_l", 10), ("l_lowerleg", 10),
         ("l_knee", 8), ("knee_l", 8), ("left_knee", 8),
         ("l_tibia", 7), ("tibia_l", 7),
+        # Mixamo
+        ("mixamorig_leftleg", 10), ("mixamorig9_leftleg", 10),
+        # Unreal Mannequin
+        ("calf_l", 10),
+        # iClone / CC
+        ("cc_base_l_calf", 10),
+        # Rigify
+        ("lower_leg_fk_l", 9), ("shin_fk_l", 9),
+        # RE Engine RE2/RE3: Leg_L → leg_l
+        ("leg_l", 10),
+        # Generic foreleg naming
+        ("foreleg_l", 10), ("l_foreleg", 10), ("left_foreleg", 10),
+        # RE Engine RE7/RE8/DMC5: Shin_L → shin_l already covered above
+        # Generic
+        ("bip_l_calf", 10), ("bip01_l_calf", 10),
+        ("character1_leftleg", 10),
+        # MMD
+        ("左ひざ", 8),
         # DAZ Studio
         ("l_shin", 10),
     ],
@@ -395,11 +693,35 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("l_foot", 10), ("foot_l", 10),
         ("left_foot", 10), ("leftfoot", 10),
         ("l_ankle", 9), ("ankle_l", 9), ("left_ankle", 9),
+        # Mixamo
+        ("mixamorig_leftfoot", 10), ("mixamorig9_leftfoot", 10),
+        # Unreal Mannequin
+        ("foot_l", 10),
+        # iClone / CC
+        ("cc_base_l_foot", 10),
+        # Rigify
+        ("foot_fk_l", 9),
+        # Generic
+        ("bip_l_foot", 10), ("bip01_l_foot", 10),
+        ("character1_leftfoot", 10),
+        # MMD
+        ("左足首", 8),
     ],
     "l_toe": [
         ("l_toe", 10), ("toe_l", 10), ("l_toe0", 10), ("toe0_l", 10),
         ("left_toe", 10), ("lefttoebase", 10), ("lefttoe", 10),
         ("l_ball", 7), ("ball_l", 7),
+        # Mixamo
+        ("mixamorig_lefttoebase", 10), ("mixamorig9_lefttoebase", 10),
+        # Unreal Mannequin
+        ("ball_l", 8),
+        # iClone / CC
+        ("cc_base_l_toes", 10),
+        # Generic
+        ("bip_l_toe0", 10), ("bip01_l_toe0", 10),
+        ("character1_lefttoebase", 10),
+        # MMD
+        ("左つま先", 8),
         # DAZ Studio
         ("l_metatarsals", 10), ("l_big_toe", 8),
     ],
@@ -410,8 +732,22 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("right_thigh", 10), ("rightupleg", 10),
         ("r_upperleg", 9), ("upperleg_r", 9),
         ("right_upperleg", 9), ("r_upper_leg", 10),
+        ("upper_leg_r", 10),
         ("r_hip", 7), ("hip_r", 7),
         ("r_femur", 7), ("femur_r", 7),
+        # Mixamo
+        ("mixamorig_rightupleg", 10), ("mixamorig9_rightupleg", 10),
+        # Unreal Mannequin
+        ("thigh_r", 10),
+        # iClone / CC
+        ("cc_base_r_thigh", 10),
+        # Rigify
+        ("upper_leg_fk_r", 9), ("thigh_fk_r", 9),
+        # Generic
+        ("bip_r_thigh", 10), ("bip01_r_thigh", 10),
+        ("character1_rightupleg", 10),
+        # MMD
+        ("右足", 8),
         # DAZ Studio
         ("r_thigh_bend", 10), ("r_thigh_twist", 9),
     ],
@@ -421,8 +757,27 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("r_shin", 9), ("shin_r", 9),
         ("right_shin", 9), ("r_lowerleg", 9), ("lowerleg_r", 9),
         ("right_lowerleg", 9), ("r_lower_leg", 10),
+        ("lower_leg_r", 10), ("r_lowerleg", 10),
         ("r_knee", 8), ("knee_r", 8), ("right_knee", 8),
         ("r_tibia", 7), ("tibia_r", 7),
+        # Mixamo
+        ("mixamorig_rightleg", 10), ("mixamorig9_rightleg", 10),
+        # Unreal Mannequin
+        ("calf_r", 10),
+        # iClone / CC
+        ("cc_base_r_calf", 10),
+        # Rigify
+        ("lower_leg_fk_r", 9), ("shin_fk_r", 9),
+        # RE Engine RE2/RE3: Leg_R → leg_r
+        ("leg_r", 10),
+        # Generic foreleg naming
+        ("foreleg_r", 10), ("r_foreleg", 10), ("right_foreleg", 10),
+        # RE Engine RE7/RE8/DMC5: Shin_R → shin_r already covered above
+        # Generic
+        ("bip_r_calf", 10), ("bip01_r_calf", 10),
+        ("character1_rightleg", 10),
+        # MMD
+        ("右ひざ", 8),
         # DAZ Studio
         ("r_shin", 10),
     ],
@@ -430,11 +785,35 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("r_foot", 10), ("foot_r", 10),
         ("right_foot", 10), ("rightfoot", 10),
         ("r_ankle", 9), ("ankle_r", 9), ("right_ankle", 9),
+        # Mixamo
+        ("mixamorig_rightfoot", 10), ("mixamorig9_rightfoot", 10),
+        # Unreal Mannequin
+        ("foot_r", 10),
+        # iClone / CC
+        ("cc_base_r_foot", 10),
+        # Rigify
+        ("foot_fk_r", 9),
+        # Generic
+        ("bip_r_foot", 10), ("bip01_r_foot", 10),
+        ("character1_rightfoot", 10),
+        # MMD
+        ("右足首", 8),
     ],
     "r_toe": [
         ("r_toe", 10), ("toe_r", 10), ("r_toe0", 10), ("toe0_r", 10),
         ("right_toe", 10), ("righttoebase", 10), ("righttoe", 10),
         ("r_ball", 7), ("ball_r", 7),
+        # Mixamo
+        ("mixamorig_righttoebase", 10), ("mixamorig9_righttoebase", 10),
+        # Unreal Mannequin
+        ("ball_r", 8),
+        # iClone / CC
+        ("cc_base_r_toes", 10),
+        # Generic
+        ("bip_r_toe0", 10), ("bip01_r_toe0", 10),
+        ("character1_righttoebase", 10),
+        # MMD
+        ("右つま先", 8),
         # DAZ Studio
         ("r_metatarsals", 10), ("r_big_toe", 8),
     ],
@@ -946,11 +1325,6 @@ class HumanoidBoneDetector:
         - Index2+3, Middle2+3, Ring2+3, Pinky2+3 → Finger01 (tips/mid)
         """
         consolidated: List[Dict] = []
-        already_mapped = set()
-
-        # Collect all bones already assigned in the primary mapping
-        for bone_name in result.mapping.values():
-            already_mapped.add(bone_name)
 
         for side in ('l', 'r'):
             side_upper = 'L' if side == 'l' else 'R'
@@ -960,11 +1334,6 @@ class HumanoidBoneDetector:
             finger_target = f" {side_upper} Finger"
             finger01_target = f"{side_upper} Finger01"
 
-            # Check if primary hand mapping exists
-            primary_hand = result.mapping.get(f"{side}_hand", "")
-            primary_finger = result.mapping.get(f"{side}_finger", "")
-            primary_finger01 = result.mapping.get(f"{side}_finger01", "")
-
             # Classify source bones into hand consolidation groups
             hand_consolidate = []      # → Hand (thumb bones)
             finger_consolidate = []    # → Finger (base knuckles)
@@ -972,8 +1341,6 @@ class HumanoidBoneDetector:
 
             for bone in armature_obj.data.bones:
                 name = bone.name
-                if name in already_mapped:
-                    continue
 
                 # Skip excluded bones (weapon, helpers, etc.)
                 if self.is_excluded(name):
@@ -988,44 +1355,65 @@ class HumanoidBoneDetector:
 
                 classification = self._classify_hand_bone(normalized)
                 if classification == 'thumb':
-                    # Only consolidate thumb to Hand if no primary hand mapping
-                    if not primary_hand:
-                        hand_consolidate.append(name)
+                    hand_consolidate.append(name)
                 elif classification == 'finger_base':
-                    # Only consolidate finger to Finger if no primary finger mapping
-                    if not primary_finger:
-                        finger_consolidate.append(name)
+                    finger_consolidate.append(name)
                 elif classification == 'finger_tip':
-                    # Only consolidate tip to Finger01 if no primary finger01 mapping
-                    if not primary_finger01:
-                        finger01_consolidate.append(name)
+                    finger01_consolidate.append(name)
+
+            # Pick position-reference bones: prefer Middle for finger slots, Hand bone for hand slot
+            def _is_middle(name):
+                n = name.lower()
+                return 'middle' in n
+
+            def _is_hand_bone(name):
+                n = self.normalize_name(name)
+                return n in (f'{side}_hand', 'hand')
+
+            finger_position_ref = next(
+                (b for b in finger_consolidate if _is_middle(b)), None
+            ) or (finger_consolidate[0] if finger_consolidate else None)
+
+            finger01_position_ref = next(
+                (b for b in finger01_consolidate if _is_middle(b)), None
+            ) or (finger01_consolidate[0] if finger01_consolidate else None)
+
+            hand_position_ref = next(
+                (b for b in hand_consolidate if _is_hand_bone(b)), None
+            ) or (hand_consolidate[0] if hand_consolidate else None)
 
             # Emit consolidated entries
             for bone_name in hand_consolidate:
+                is_weight_only = (bone_name != hand_position_ref)
                 consolidated.append({
                     "source_bone": bone_name,
                     "target_bone": hand_target,
                     "enabled": True,
-                    "detection_method": "Heuristic Consolidate",
+                    "detection_method": "Merge",
                     "confidence": 0.9,
+                    "is_consolidated": is_weight_only,
                 })
 
             for bone_name in finger_consolidate:
+                is_weight_only = (bone_name != finger_position_ref)
                 consolidated.append({
                     "source_bone": bone_name,
                     "target_bone": finger_target,
                     "enabled": True,
-                    "detection_method": "Heuristic Consolidate",
+                    "detection_method": "Merge",
                     "confidence": 0.9,
+                    "is_consolidated": is_weight_only,
                 })
 
             for bone_name in finger01_consolidate:
+                is_weight_only = (bone_name != finger01_position_ref)
                 consolidated.append({
                     "source_bone": bone_name,
                     "target_bone": finger01_target,
                     "enabled": True,
-                    "detection_method": "Heuristic Consolidate",
+                    "detection_method": "Merge",
                     "confidence": 0.9,
+                    "is_consolidated": is_weight_only,
                 })
 
         return consolidated
@@ -1048,13 +1436,41 @@ class HumanoidBoneDetector:
             if pat in normalized:
                 return 'thumb'
 
+        # RE Engine pattern: fingerN_L_S or fingerN_R_S  (N=1..4 finger, S=0/1/2 segment)
+        # e.g. finger1_l_0, finger2_r_1, finger3_l_2
+        _re_engine_match = re.search(r'finger([1-4])_[lr]_([012])', normalized)
+        if _re_engine_match:
+            segment = int(_re_engine_match.group(2))
+            return 'finger_base' if segment == 0 else 'finger_tip'
+
+        # VRM: proximal/intermediate/distal segment naming
+        vrm_finger_keywords = ['index', 'middle', 'ring', 'pinky', 'little']
+        if 'proximal' in normalized:
+            for kw in vrm_finger_keywords:
+                if kw in normalized:
+                    return 'finger_base'
+        if 'intermediate' in normalized or 'distal' in normalized:
+            for kw in vrm_finger_keywords:
+                if kw in normalized:
+                    return 'finger_tip'
+
         # Finger base detection: first segment of index/middle/ring/pinky
         # Pattern: fingerN or finger_N where N is 1-4, plus segment indicator 0 or 1
         # Also: index1, middle1, ring1, pinky1
+        # Segment _00 of any finger = metacarpal → consolidate into Hand (same as thumb)
+        metacarpal_keywords = ['index', 'middle', 'ring', 'pinky', 'little']
+        for kw in metacarpal_keywords:
+            if kw in normalized:
+                idx = normalized.find(kw)
+                after = normalized[idx + len(kw):]
+                after_stripped = after.lstrip('_').lstrip('0') or '0'
+                # Exactly segment 0 (bare 0, _0, 00, _00) but NOT 02/03 etc.
+                if after_stripped == '0' and not any(c in after for c in ('1', '2', '3')):
+                    return 'thumb'  # goes to Hand slot
+
         base_patterns = [
             # Explicit base segments
-            ('index', '1'), ('middle', '1'), ('ring', '1'), ('pinky', '1'),
-            ('index', '0'), ('middle', '0'), ('ring', '0'), ('pinky', '0'),
+            ('index', '1'), ('middle', '1'), ('ring', '1'), ('pinky', '1'), ('little', '1'),
             # Bip01 style: finger1, finger2, finger3, finger4 (no sub-segment = base)
             ('finger1', ''), ('finger2', ''), ('finger3', ''), ('finger4', ''),
             ('finger_1', ''), ('finger_2', ''), ('finger_3', ''), ('finger_4', ''),
@@ -1067,10 +1483,11 @@ class HumanoidBoneDetector:
                     # and NOT segment 2/3 (those are tips)
                     idx = normalized.find(keyword)
                     after = normalized[idx + len(keyword):]
-                    # after should be empty or start with the segment number
-                    if after == segment or after.startswith(segment + '_') or after == '':
+                    # Accept bare '1', '_1', '01', '_01' as base segment
+                    after_stripped = after.lstrip('_').lstrip('0') or '0'
+                    if after_stripped == segment or after == segment or after.startswith(segment + '_') or after == '':
                         # But reject if it looks like a tip (segment 2 or 3)
-                        if not any(c in after for c in ('2', '3')):
+                        if not any(c in after_stripped for c in ('2', '3')):
                             return 'finger_base'
                 else:
                     # No segment specified, this is a base bone like "finger3"
@@ -1082,7 +1499,7 @@ class HumanoidBoneDetector:
                         return 'finger_base'
 
         # Finger tip detection: segments 2 and 3 of any non-thumb finger
-        tip_keywords = ['index', 'middle', 'ring', 'pinky',
+        tip_keywords = ['index', 'middle', 'ring', 'pinky', 'little',
                         'finger1', 'finger2', 'finger3', 'finger4',
                         'finger_1', 'finger_2', 'finger_3', 'finger_4']
 
@@ -1090,8 +1507,10 @@ class HumanoidBoneDetector:
             if keyword in normalized:
                 idx = normalized.find(keyword)
                 after = normalized[idx + len(keyword):]
+                # Strip underscores and leading zeros to get the bare segment digit
+                after_stripped = after.lstrip('_').lstrip('0') or '0'
                 # Look for segment 2 or 3 indicators
-                if any(seg in after for seg in ('2', '3')):
+                if any(seg in after_stripped for seg in ('2', '3')):
                     return 'finger_tip'
                 # Bip01 style sub-segments: finger11, finger12, finger21, etc.
                 if len(after) >= 1 and after[0] in '12' and keyword.startswith('finger'):

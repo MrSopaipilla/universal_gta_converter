@@ -272,6 +272,14 @@ class UniversalGTASettings(PropertyGroup):
         max=1.0
     )
 
+    proximity_weight_transfer: BoolProperty(
+        name="Proximity Weight Transfer (Experimental)",
+        description="[Experimental] Transfiere pesos a vértices sin riggear usando los huesos más cercanos. "
+                    "Útil para accesorios, pelo largo y cualquier malla que quedó tiesa. "
+                    "Los vértices sin peso heredan pesos suavizados por distancia de los huesos vecinos",
+        default=False
+    )
+
 
 def register_validation():
     """

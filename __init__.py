@@ -22,7 +22,7 @@ def register_custom_properties():
     # Slider de brazos (permite sumar/restar; la aplicación se hace con el botón)
     bpy.types.Scene.gta_arm_angle = FloatProperty(
         name="Arm Angle",
-        description="Ángulo de rotación para los brazos (+ derecho, - izquierdo)",
+        description="Valores positivos separan los brazos — valores negativos los juntan",
         default=0.0,
         min=-360.0,
         max=360.0,
@@ -55,7 +55,7 @@ def register_custom_properties():
     
     bpy.types.Scene.gta_leg_roll_angle = FloatProperty(
         name="Leg Roll Angle",
-        description="Ángulo de rotación para las piernas (+ derecho, - izquierdo)",
+        description="Valores negativos separan las piernas — valores positivos las juntan",
         default=0.0,
         min=-360.0,
         max=360.0,

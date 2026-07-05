@@ -1,7 +1,8 @@
 import bpy
 from bpy.types import Operator
 import re
-from typing import List
+from typing import List, Dict
+from mathutils import Vector
 
 class UNIVERSALGTA_OT_execute_conversion(Operator):
     """Convertidor GTA SA Definitivo"""
@@ -283,7 +284,11 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
             
             print("🦴 PASO 13: Limpiando vertex groups...")
             self.update_vertex_groups_ultimate(settings)
-            
+
+            if getattr(settings, 'proximity_weight_transfer', False):
+                print("⚗️ PASO 13.5: Proximity Weight Transfer (Experimental)...")
+                self.proximity_weight_transfer(settings)
+
             print("🔧 PASO 14: Configurando modificador...")
             self.setup_armature_modifier_ultimate()
             
@@ -1116,6 +1121,148 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
         print(f"✅ Pose aplicada, {constraints_removed} constraints removidos")
         return True
     
+    def proximity_weight_transfer(self, settings) -> int:
+        """Assign weights to unrigged vertices using mesh-topology flood-fill and
+        bone-centroid KDTree fallback.
+
+        Only vertices with zero GTA SA weights are touched; already-rigged verts
+        are never modified. Stage 1 propagates weights along mesh edges from
+        multi-bone neighbors. Stage 2 handles isolated islands via spatial blend
+        from the 3 nearest GTA SA bone centroids (squared inverse-distance falloff).
+        """
+        import mathutils
+
+        mesh = self.merged_mesh
+        if not mesh or not self.target_armature:
+            return 0
+
+        me = mesh.data
+        num_verts = len(me.vertices)
+
+        # GTA SA bone names
+        gta_vg_names = {b.name for b in self.target_armature.data.bones}
+
+        # Build gta_vg_map: vg_index -> VG, restricted to VGs that actually have
+        # weighted vertices (prevents empty _Phy VGs from polluting the map)
+        active_vg_indices: set = set()
+        for v in me.vertices:
+            for g in v.groups:
+                if g.weight > 1e-6:
+                    active_vg_indices.add(g.group)
+
+        gta_vg_map: Dict[int, object] = {}
+        for vg in mesh.vertex_groups:
+            if vg.name in gta_vg_names and vg.index in active_vg_indices:
+                gta_vg_map[vg.index] = vg
+
+        if not gta_vg_map:
+            return 0
+
+        # vert_weights[i]: GTA weights for vertex i (empty = unrigged)
+        vert_weights: List[Dict[int, float]] = [{} for _ in range(num_verts)]
+        for v in me.vertices:
+            for g in v.groups:
+                if g.group in gta_vg_map and g.weight > 1e-6:
+                    vert_weights[v.index][g.group] = g.weight
+
+        unrigged: set = {i for i in range(num_verts) if not vert_weights[i]}
+
+        print(f"⚗️ Proximity: {len(unrigged)} vértices sin peso GTA SA "
+              f"de {num_verts} totales ({len(gta_vg_map)} VGs GTA activos)")
+
+        if not unrigged:
+            print("⚗️ Proximity: nada que asignar, todos los vértices ya tienen peso")
+            return 0
+
+        total_assigned = 0
+
+        # --- Stage 1: topology flood-fill ---
+        adjacency: List[set] = [set() for _ in range(num_verts)]
+        for edge in me.edges:
+            a, b = edge.vertices
+            adjacency[a].add(b)
+            adjacency[b].add(a)
+
+        for _ in range(32):
+            newly_rigged: List[int] = []
+            for vi in list(unrigged):
+                acc: Dict[int, float] = {}
+                n_rigged = 0
+                for nb in adjacency[vi]:
+                    if nb not in unrigged:
+                        for vg_idx, w in vert_weights[nb].items():
+                            acc[vg_idx] = acc.get(vg_idx, 0.0) + w
+                        n_rigged += 1
+
+                if n_rigged == 0 or len(acc) < 2:
+                    # No multi-bone neighbors yet — let KDTree handle this
+                    continue
+
+                total_w = sum(acc.values())
+                if total_w < 1e-9:
+                    continue
+
+                norm: Dict[int, float] = {k: v / total_w for k, v in acc.items()}
+                for vg_idx, w in norm.items():
+                    gta_vg_map[vg_idx].add([vi], w, 'REPLACE')
+                vert_weights[vi] = norm
+                newly_rigged.append(vi)
+
+            for vi in newly_rigged:
+                unrigged.discard(vi)
+            total_assigned += len(newly_rigged)
+            if not newly_rigged:
+                break
+
+        # --- Stage 2: bone-centroid KDTree for remaining isolated verts ---
+        if unrigged:
+            arm_matrix = self.target_armature.matrix_world
+            mesh_matrix_inv = mesh.matrix_world.inverted()
+
+            # Build list of (vg_idx, centroid in mesh local space)
+            candidates: List[tuple] = []
+            for vg_idx, vg in gta_vg_map.items():
+                bone = self.target_armature.data.bones.get(vg.name)
+                if bone is None:
+                    continue
+                w_head = arm_matrix @ bone.head_local
+                w_tail = arm_matrix @ bone.tail_local
+                local_co = mesh_matrix_inv @ ((w_head + w_tail) * 0.5)
+                candidates.append((vg_idx, local_co))
+
+            if candidates:
+                n_blend = min(3, len(candidates))
+                kd = mathutils.kdtree.KDTree(len(candidates))
+                for slot, (_, co) in enumerate(candidates):
+                    kd.insert(co, slot)
+                kd.balance()
+
+                for vi in list(unrigged):
+                    v_co = me.vertices[vi].co
+                    hits = kd.find_n(v_co, n_blend)
+
+                    blend: Dict[int, float] = {}
+                    for _co, slot, dist in hits:
+                        vg_idx = candidates[slot][0]
+                        # Squared inverse distance → sharper spatial falloff
+                        inv_w = 1.0 / max(dist * dist, 1e-12)
+                        blend[vg_idx] = blend.get(vg_idx, 0.0) + inv_w
+
+                    total_inv = sum(blend.values())
+                    if total_inv < 1e-12:
+                        continue
+
+                    norm: Dict[int, float] = {k: v / total_inv for k, v in blend.items()}
+                    for vg_idx, w in norm.items():
+                        gta_vg_map[vg_idx].add([vi], w, 'REPLACE')
+                    vert_weights[vi] = norm
+                    total_assigned += 1
+
+                unrigged.clear()
+
+        print(f"⚗️ Proximity diffuse: {total_assigned} vértices sin peso asignados")
+        return total_assigned
+
     def update_vertex_groups_ultimate(self, settings) -> bool:
         """Actualizar vertex groups: renombrar/fusionar según bone_mappings y limpiar.
 
@@ -1627,20 +1774,36 @@ class UNIVERSALGTA_OT_smart_auto_detect(Operator):
         total_detected = 0
         try:
             # Detectar armatures automáticamente si no están asignados
-            if not settings.source_armature:
-                for obj in bpy.data.objects:
-                    if obj.type == 'ARMATURE' and len(obj.data.bones) > 50:
-                        settings.source_armature = obj
-                        total_detected += 1
-                        print(f"🎯 Source detectado: {obj.name}")
-                        break
+            all_armatures = [obj for obj in bpy.data.objects if obj.type == 'ARMATURE']
+
+            _gta_target_names = ('yoshimaincra', 'normal', 'ripped', 'fat', 'root', 'gta')
+
+            def _score_gta_target(obj):
+                name_lower = obj.name.lower().rstrip('0123456789').rstrip('. ')
+                for i, pattern in enumerate(_gta_target_names):
+                    if name_lower == pattern:
+                        return len(_gta_target_names) - i
+                for i, pattern in enumerate(_gta_target_names):
+                    if pattern in name_lower:
+                        return (len(_gta_target_names) - i) * 0.5
+                return 0
+
             if not settings.target_armature:
-                for obj in bpy.data.objects:
-                    if (obj.type == 'ARMATURE' and obj != settings.source_armature and any(pattern in obj.name.lower() for pattern in ['root', 'gta', 'target'])):
-                        settings.target_armature = obj
-                        total_detected += 1
-                        print(f"🎯 Target detectado: {obj.name}")
-                        break
+                candidates = [(obj, _score_gta_target(obj)) for obj in all_armatures]
+                candidates = [(obj, s) for obj, s in candidates if s > 0]
+                if candidates:
+                    best = max(candidates, key=lambda x: x[1])[0]
+                    settings.target_armature = best
+                    total_detected += 1
+                    print(f"🎯 Target (GTA) detectado: {best.name}")
+
+            if not settings.source_armature:
+                source_candidates = [obj for obj in all_armatures if obj != settings.target_armature]
+                if source_candidates:
+                    best = max(source_candidates, key=lambda obj: len(obj.data.bones))
+                    settings.source_armature = best
+                    total_detected += 1
+                    print(f"🎯 Source detectado: {best.name} ({len(best.data.bones)} bones)")
 
             # Obtener nombres de huesos del armature source MEJORADO
             if not settings.source_armature:
@@ -1795,6 +1958,7 @@ class UNIVERSALGTA_OT_smart_auto_detect(Operator):
                         m.enabled = entry["enabled"]
                         m.detection_method = entry["detection_method"]
                         m.confidence = entry["confidence"]
+                        m.is_consolidated = entry.get("is_consolidated", False)
 
                     # Correct source bone case
                     if settings.source_armature:

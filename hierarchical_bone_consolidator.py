@@ -244,7 +244,7 @@ class HierarchicalIntelligentConsolidator:
             "latt", "lattice", "custom",
             "mch", "org", "wgt", "def_", "corrective",
             "physic", "dynamic", "sim", "collider",
-            "camera", "light", "root_motion",
+            "light", "root_motion",
             "bendy", "b_bone", "stretch",
             "proxy", "driver", "action",
         }
@@ -733,19 +733,33 @@ class UNIVERSALGTA_OT_consolidate_bone_mappings(Operator):
             if mapping_data['confidence'] < min_confidence:
                 continue
             
-            # Determinar si es mapeo base o consolidado
-            is_consolidated = mapping_data['source_bone'] not in base_mappings
-            
+            # Determinar si es mapeo base o consolidado.
+            # Prefer the flag already stored on an existing mapping (set by the
+            # heuristic detector, e.g. finger position reference vs weight-only).
+            is_new_bone = mapping_data['source_bone'] not in base_mappings
+
             # Verificar si ya existe
             existing = None
             for m in settings.bone_mappings:
                 if m.source_bone == mapping_data['source_bone']:
                     existing = m
                     break
-            
+
+            # Preserve existing is_consolidated flag; only default for truly new bones.
+            if existing is not None:
+                is_consolidated = existing.is_consolidated
+            else:
+                is_consolidated = is_new_bone
+
             if existing:
-                # Actualizar si tiene mayor confianza
-                if mapping_data['confidence'] > existing.confidence:
+                # Never overwrite a finger-slot assignment already set by the
+                # heuristic: hierarchy inheritance would wrongly change _02 tips
+                # from Finger01 to Finger (inherited from parent _01 bone).
+                _finger_slots = {'finger', 'finger01', 'hand'}
+                existing_slot = existing.target_bone.strip().lower().replace(' ', '')
+                is_finger_protected = any(s in existing_slot for s in _finger_slots)
+
+                if not is_finger_protected and mapping_data['confidence'] > existing.confidence:
                     existing.target_bone = mapping_data['target_bone']
                     existing.confidence = mapping_data['confidence']
                     existing.detection_method = mapping_data['detection_method']
