@@ -16,12 +16,12 @@ bl_info = {
 }
 
 import bpy
-import re
-from bpy.props import PointerProperty, FloatProperty, BoolProperty
+from bpy.props import PointerProperty, FloatProperty
 
-# Registro de propiedades personalizadas
+CUSTOM_SCENE_PROPERTIES = ("gta_arm_angle", "gta_leg_roll_angle", "gta_skin_height")
+
+
 def register_custom_properties():
-    # Slider de brazos (permite sumar/restar; la aplicación se hace con el botón)
     bpy.types.Scene.gta_arm_angle = FloatProperty(
         name="Arm Angle",
         description="Valores positivos separan los brazos — valores negativos los juntan",
@@ -33,28 +33,6 @@ def register_custom_properties():
         subtype='ANGLE',
         unit='ROTATION'
     )
-    # Bases persistentes para cálculo simétrico sin acumulación (grados)
-    bpy.types.Scene.gta_arm_roll_base_left = FloatProperty(
-        name="_arm_base_L",
-        description="Base de roll para L UpperArm (oculto)",
-        default=0.0,
-        subtype='ANGLE',
-        options={'HIDDEN'}
-    )
-    bpy.types.Scene.gta_arm_roll_base_right = FloatProperty(
-        name="_arm_base_R",
-        description="Base de roll para R UpperArm (oculto)",
-        default=0.0,
-        subtype='ANGLE',
-        options={'HIDDEN'}
-    )
-    bpy.types.Scene.gta_arm_roll_has_base = BoolProperty(
-        name="_arm_base_set",
-        description="Indica si la base de brazos fue capturada",
-        default=False,
-        options={'HIDDEN'}
-    )
-    
     bpy.types.Scene.gta_leg_roll_angle = FloatProperty(
         name="Leg Roll Angle",
         description="Valores negativos separan las piernas — valores positivos las juntan",
@@ -66,26 +44,6 @@ def register_custom_properties():
         subtype='ANGLE',
         unit='ROTATION'
     )
-    bpy.types.Scene.gta_leg_roll_base_left = FloatProperty(
-        name="_leg_base_L",
-        description="Base de roll para L Thigh (oculto)",
-        default=0.0,
-        options={'HIDDEN'}
-    )
-    bpy.types.Scene.gta_leg_roll_base_right = FloatProperty(
-        name="_leg_base_R",
-        description="Base de roll para R Thigh (oculto)",
-        default=0.0,
-        options={'HIDDEN'}
-    )
-    bpy.types.Scene.gta_leg_roll_has_base = BoolProperty(
-        name="_leg_base_set",
-        description="Indica si la base de piernas fue capturada",
-        default=False,
-        options={'HIDDEN'}
-    )
-
-    # Propiedad para ajuste de altura del skin (metros)
     bpy.types.Scene.gta_skin_height = FloatProperty(
         name="Skin Height (m)",
         description="Altura del skin en metros (medida en eje Z)",
@@ -96,34 +54,11 @@ def register_custom_properties():
         unit='LENGTH'
     )
 
+
 def unregister_custom_properties():
-    if hasattr(bpy.types.Scene, "gta_arm_angle"):
-        del bpy.types.Scene.gta_arm_angle
-    if hasattr(bpy.types.Scene, "gta_arm_roll_base_left"):
-        del bpy.types.Scene.gta_arm_roll_base_left
-    if hasattr(bpy.types.Scene, "gta_arm_roll_base_right"):
-        del bpy.types.Scene.gta_arm_roll_base_right
-    if hasattr(bpy.types.Scene, "gta_arm_roll_has_base"):
-        del bpy.types.Scene.gta_arm_roll_has_base
-    if hasattr(bpy.types.Scene, "gta_leg_roll_angle"):
-        del bpy.types.Scene.gta_leg_roll_angle
-    if hasattr(bpy.types.Scene, "gta_leg_roll_base_left"):
-        del bpy.types.Scene.gta_leg_roll_base_left
-    if hasattr(bpy.types.Scene, "gta_leg_roll_base_right"):
-        del bpy.types.Scene.gta_leg_roll_base_right
-    if hasattr(bpy.types.Scene, "gta_leg_roll_has_base"):
-        del bpy.types.Scene.gta_leg_roll_has_base
-    if hasattr(bpy.types.Scene, "gta_skin_height"):
-        del bpy.types.Scene.gta_skin_height
-
-# Verificación de versión de Blender
-def check_blender_version():
-    """Verifica que estemos en Blender 5.0+"""
-    if bpy.app.version < (5, 0, 0):
-        print("[ADDON] [WARNING] Advertencia: Este addon fue diseñado para Blender 5.0+")
-
-# Silence auto-check on import
-# check_blender_version()
+    for name in CUSTOM_SCENE_PROPERTIES:
+        if hasattr(bpy.types.Scene, name):
+            delattr(bpy.types.Scene, name)
 
 # === PASO 1: IMPORTAR CONFIGURACIÓN (CRÍTICO) ===
 try:
@@ -140,7 +75,6 @@ if not CONFIG_AVAILABLE:
         
     def unregister():
         print("[ADDON] [ERROR] No se puede descargar el addon sin config.py")
-        pass
 else:
     # === PASO 1.5: IMPORTAR SISTEMAS DE MAPEO AVANZADOS ===
     try:
@@ -528,10 +462,11 @@ else:
     all_classes.extend(CREDITS_PANELS)            # Paneles de créditos
 
     try:
+        from .operators.arm_angle import UNIVERSALGTA_OT_set_arm_angles
         from .operators.leg_roll import UNIVERSALGTA_OT_apply_leg_roll
-        all_classes.append(UNIVERSALGTA_OT_apply_leg_roll)
-    except Exception:
-        pass
+        all_classes.extend([UNIVERSALGTA_OT_set_arm_angles, UNIVERSALGTA_OT_apply_leg_roll])
+    except Exception as e:
+        print(f"[ADDON] [ERROR] Operadores de roll no disponibles: {e}")
 
     try:
         from .operators.adjust_skin_height import UNIVERSALGTA_OT_adjust_skin_height
@@ -567,20 +502,12 @@ else:
     # === FUNCIONES DE REGISTRO ===
     def register():
         """Registra todas las clases del addon EN ORDEN CORRECTO"""
-        # Registrar propiedades personalizadas
-        register_custom_properties()
-        
-        # Registrar operador de ángulo de brazo
-        try:
-            from .operators.arm_angle import UNIVERSALGTA_OT_set_arm_angles
-            bpy.utils.register_class(UNIVERSALGTA_OT_set_arm_angles)
-        except Exception:
-            pass
-        
         if not CONVERSION_OPERATORS:
             print("[ADDON] [ERROR] ERROR CRÍTICO: No hay operadores de conversión cargados.")
             return
-        
+
+        register_custom_properties()
+
         registered_count = 0
         for cls in all_classes:
             try:
@@ -636,26 +563,26 @@ else:
             credits_unregister()
         except Exception:
             pass
-        
-        # Desregistrar operador de ángulo de brazo
         try:
-            from .operators.arm_angle import UNIVERSALGTA_OT_set_arm_angles
-            bpy.utils.unregister_class(UNIVERSALGTA_OT_set_arm_angles)
-            print("[ADDON] ✓ Operador de ángulo de brazo desregistrado")
-        except Exception as e:
-            print(f"[ADDON] [ERROR] No se pudo desregistrar el operador de ángulo de brazo: {e}")
+            from .panels.main_panel import release_previews
+            release_previews()
+        except Exception:
+            pass
+        
+        unregister_custom_properties()
+
         # Eliminar la propiedad de la escena PRIMERO
         try:
             if hasattr(bpy.types.Scene, 'universal_gta_settings'):
                 del bpy.types.Scene.universal_gta_settings
-            print("[ADDON] ✓ Propiedad universal_gta_settings eliminada")
+            print("[ADDON] [OK] Propiedad universal_gta_settings eliminada")
         except Exception as e:
             print(f"[ADDON] [ERROR] Error eliminando propiedad: {e}")
         
         try:
             if hasattr(bpy.types.Scene, 'texture_exporter_props'):
                 del bpy.types.Scene.texture_exporter_props
-            print("[ADDON] ✓ Propiedad texture_exporter_props eliminada")
+            print("[ADDON] [OK] Propiedad texture_exporter_props eliminada")
         except Exception as e:
             print(f"[ADDON] [ERROR] Error eliminando propiedad texture_exporter_props: {e}")
         

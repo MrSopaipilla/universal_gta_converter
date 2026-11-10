@@ -187,18 +187,18 @@ class ReferenceScriptIntegration:
         
         # Validar que existe objeto "Mesh"
         if "Mesh" in bpy.data.objects:
-            validations.append("✅ Objeto 'Mesh' presente")
+            validations.append("[OK] Objeto 'Mesh' presente")
         else:
-            validations.append("❌ Objeto 'Mesh' faltante")
+            validations.append("[ERROR] Objeto 'Mesh' faltante")
         
         # Validar armature con huesos GTA SA
         gta_armatures = [obj for obj in bpy.data.objects 
                         if obj.type == 'ARMATURE' and ('Root' in obj.name or 'root' in obj.name.lower())]
         
         if gta_armatures:
-            validations.append(f"✅ Armature GTA SA encontrado: {gta_armatures[0].name}")
+            validations.append(f"[OK] Armature GTA SA encontrado: {gta_armatures[0].name}")
         else:
-            validations.append("❌ Armature GTA SA no encontrado")
+            validations.append("[ERROR] Armature GTA SA no encontrado")
         
         # Validar materiales configurados
         properly_configured_materials = 0
@@ -206,7 +206,7 @@ class ReferenceScriptIntegration:
             if self.is_material_gta_ready(material):
                 properly_configured_materials += 1
         
-        validations.append(f"✅ Materiales GTA SA: {properly_configured_materials}")
+        validations.append(f"[OK] Materiales GTA SA: {properly_configured_materials}")
         
         # Mostrar resultados
         self.log("=== RESULTADOS DE VALIDACIÓN ===")
@@ -316,8 +316,8 @@ if __name__ == "__main__":
     success = integration.execute_reference_script_logic()
     
     if success:
-        print("✅ Integración con script de referencia exitosa")
+        print("[OK] Integración con script de referencia exitosa")
         summary = integration.get_execution_summary()
         print(f"Operaciones ejecutadas: {summary['operations_executed']}")
     else:
-        print("❌ Error en integración con script de referencia")
+        print("[ERROR] Error en integración con script de referencia")

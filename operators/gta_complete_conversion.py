@@ -11,7 +11,7 @@ class UNIVERSALGTA_OT_complete_gta_conversion(Operator):
     def execute(self, context):
         """Proceso completo mejorado con manejo robusto de errores"""
         print("=" * 70)
-        print("🚀 INICIANDO CONVERSIÓN COMPLETA GTA SA (ENHANCED)")
+        print("INICIANDO CONVERSIÓN COMPLETA GTA SA (ENHANCED)")
         print("=" * 70)
         
         settings = context.scene.universal_gta_settings
@@ -21,55 +21,29 @@ class UNIVERSALGTA_OT_complete_gta_conversion(Operator):
             self.report({'ERROR'}, "Armatures source y target requeridos")
             return {'CANCELLED'}
         
-        print(f"✅ Validación: Source={settings.source_armature.name}, Target={settings.target_armature.name}")
+        print(f"[OK] Validación: Source={settings.source_armature.name}, Target={settings.target_armature.name}")
         
         try:
             # PASO 1: Limpieza de texturas
             self.clean_texture_names()
-            
 
             # PASO 1.5: RASTERIZACIÓN PRE-CONVERSIÓN (CRÍTICO)
-            print("🎨 PASO 1.5: Rasterización PRE-conversión...")
+            print("PASO 1.5: Rasterización PRE-conversión...")
             try:
                 from ..operators.texture_export import execute_pre_conversion_rasterization
                 rasterized_count, total_materials = execute_pre_conversion_rasterization()
-                print(f"✅ Rasterización PRE-conversión: {rasterized_count}/{total_materials}")
+                print(f"[OK] Rasterización PRE-conversión: {rasterized_count}/{total_materials}")
             except ImportError as ie:
-                print(f"⚠️ Módulo texture_export no disponible: {ie}")
+                print(f"[WARN] Módulo texture_export no disponible: {ie}")
             except Exception as e:
-                print(f"⚠️ Error en rasterización: {e}")
+                print(f"[WARN] Error en rasterización: {e}")
                 # No fallar conversión por errores de rasterización
 
             # PASO 2: Optimización de materiales
-
-            # PASO 1.5: RASTERIZACIÓN PRE-CONVERSIÓN (CRÍTICO)
-            print("🎨 PASO 1.5: Rasterización PRE-conversión...")
-            try:
-                from ..operators.texture_export import execute_pre_conversion_rasterization
-                rasterized_count, total_materials = execute_pre_conversion_rasterization()
-                print(f"✅ Rasterización PRE-conversión: {rasterized_count}/{total_materials}")
-            except ImportError as ie:
-                print(f"⚠️ Módulo texture_export no disponible: {ie}")
-            except Exception as e:
-                print(f"⚠️ Error en rasterización: {e}")
-                # No fallar conversión por errores de rasterización
-
             self.optimize_specular_materials()
             
             # PASO 3: Renombrar UV maps
             self.process_uv_maps()
-            
-            # PASO 3.5: Posicionar huesos de dedos (Mixamo Fix)
-            print("🖐️ Posicionando huesos de los dedos (Mixamo Fix)...")
-            try:
-                from ..gta_conversion_utils import GTAConversionUtils
-                utils = GTAConversionUtils(debug=True)
-                if settings.source_armature:
-                    utils.position_finger_bones_conservative(settings.source_armature)
-                else:
-                    print("⚠️ No hay source_armature para posicionar dedos")
-            except Exception as e:
-                print(f"⚠️ Error posicionando dedos: {e}")
             
             # PASO 4: Guardar pose actual
             self.save_current_pose(settings.target_armature)
@@ -83,18 +57,18 @@ class UNIVERSALGTA_OT_complete_gta_conversion(Operator):
             try:
                 # Intentar conversión estándar
                 result = bpy.ops.universalgta.execute_conversion()
-                print("✅ Conversión estándar aplicada")
-            except:
-                print("⚠️ Usando conversión básica alternativa")
+                print("[OK] Conversión estándar aplicada")
+            except Exception:
+                print("[WARN] Usando conversión básica alternativa")
                 self.apply_basic_conversion_alternative()
             
-            self.report({'INFO'}, "🎉 Conversión GTA SA completada con mejoras")
+            self.report({'INFO'}, "Conversión GTA SA completada con mejoras")
             return {'FINISHED'}
             
         except Exception as e:
             error_msg = f"Error en conversión completa: {str(e)}"
             self.report({'ERROR'}, error_msg)
-            print(f"❌ {error_msg}")
+            print(f"[ERROR] {error_msg}")
             
             # Aplicar conversión básica como último recurso
             print("[CONVERSION] Usando conversión básica alternativa")
@@ -104,7 +78,7 @@ class UNIVERSALGTA_OT_complete_gta_conversion(Operator):
     
     def clean_texture_names(self):
         """Limpiar nombres de texturas problemáticos"""
-        print("🧹 Limpiando nombres de texturas...")
+        print("Limpiando nombres de texturas...")
         
         renamed = 0
         for material in bpy.data.materials:
@@ -116,11 +90,11 @@ class UNIVERSALGTA_OT_complete_gta_conversion(Operator):
                 material.name = clean_name
                 renamed += 1
         
-        print(f"✅ {renamed} texturas renombradas")
+        print(f"[OK] {renamed} texturas renombradas")
     
     def optimize_specular_materials(self):
         """Optimizar materiales specular para GTA SA"""
-        print("🎨 Optimizando materiales specular...")
+        print("Optimizando materiales specular...")
         
         processed = 0
         for material in bpy.data.materials:
@@ -134,11 +108,11 @@ class UNIVERSALGTA_OT_complete_gta_conversion(Operator):
                             node.inputs['Roughness'].default_value = 0.8
                         processed += 1
         
-        print(f"✅ {processed} nodos de material procesados")
+        print(f"[OK] {processed} nodos de material procesados")
     
     def process_uv_maps(self):
         """Renombrar UV maps a 'Float2' como requiere GTA SA"""
-        print("🗂️ Renombrando UV maps a 'Float2'...")
+        print("Renombrando UV maps a 'Float2'...")
         
         processed = 0
         for obj in bpy.data.objects:
@@ -149,25 +123,25 @@ class UNIVERSALGTA_OT_complete_gta_conversion(Operator):
                         uv_layer.name = 'Float2'
                         processed += 1
         
-        print(f"✅ {processed} UV maps renombrados")
+        print(f"[OK] {processed} UV maps renombrados")
     
     def save_current_pose(self, armature):
         """Guardar pose actual del armature"""
         if not armature:
             return
             
-        print("💾 Guardando pose actual...")
+        print("Guardando pose actual...")
         
         try:
             bpy.context.view_layer.objects.active = armature
             bone_count = len(armature.pose.bones)
-            print(f"✅ Pose guardada para {bone_count} huesos")
+            print(f"[OK] Pose guardada para {bone_count} huesos")
         except Exception as e:
-            print(f"⚠️ Error guardando pose: {e}")
+            print(f"[WARN] Error guardando pose: {e}")
     
     def process_meshes_robust(self, settings):
         """Procesar mallas con manejo robusto de ViewLayer"""
-        print("🔗 Procesando mallas (evitando 'unnamed')...")
+        print("Procesando mallas (evitando 'unnamed')...")
         
         # Forzar objetos a ViewLayer
         self.force_objects_to_viewlayer()
@@ -188,14 +162,14 @@ class UNIVERSALGTA_OT_complete_gta_conversion(Operator):
                         bpy.context.collection.objects.link(obj)
                     
                     valid_meshes.append(obj)
-                except:
+                except Exception:
                     continue
         
         if not valid_meshes:
-            print("⚠️ No se encontraron mallas válidas")
+            print("[WARN] No se encontraron mallas válidas")
             return True
         
-        print(f"🔗 Uniendo {len(valid_meshes)} mallas...")
+        print(f"Uniendo {len(valid_meshes)} mallas...")
         
         try:
             # Seleccionar mallas
@@ -209,14 +183,14 @@ class UNIVERSALGTA_OT_complete_gta_conversion(Operator):
                         selectable_meshes.append(mesh)
                         print(f"  Seleccionada: {mesh.name}")
                     else:
-                        print(f"❌ ERROR: Error: ¡El objeto '{mesh.name}' no puede ser seleccionado porque no se encuentra en la Capa de visualización 'ViewLayer'!")
+                        print(f"[ERROR] ¡El objeto '{mesh.name}' no puede ser seleccionado porque no se encuentra en la Capa de visualización 'ViewLayer'!")
                         return False
                 except Exception as e:
-                    print(f"❌ Error seleccionando {mesh.name}: {e}")
+                    print(f"[ERROR] Error seleccionando {mesh.name}: {e}")
                     return False
             
             if len(selectable_meshes) < 1:
-                print("❌ No hay mallas seleccionables")
+                print("[ERROR] No hay mallas seleccionables")
                 return False
             
             # Establecer objeto activo
@@ -232,11 +206,11 @@ class UNIVERSALGTA_OT_complete_gta_conversion(Operator):
                 final_obj.name = "Mesh"
                 final_obj.data.name = "Mesh"
             
-            print("✅ Mallas procesadas exitosamente")
+            print("[OK] Mallas procesadas exitosamente")
             return True
             
         except Exception as e:
-            print(f"❌ Error procesando mallas: {e}")
+            print(f"[ERROR] Error procesando mallas: {e}")
             return False
     
     def force_objects_to_viewlayer(self):
@@ -247,7 +221,7 @@ class UNIVERSALGTA_OT_complete_gta_conversion(Operator):
             if obj.name not in bpy.context.view_layer.objects:
                 try:
                     main_collection.objects.link(obj)
-                except:
+                except Exception:
                     pass  # Puede que ya esté vinculado
     
     def apply_basic_conversion_alternative(self):
@@ -258,13 +232,13 @@ class UNIVERSALGTA_OT_complete_gta_conversion(Operator):
             # Lógica básica de conversión
             mesh_obj = bpy.data.objects.get("Mesh")
             if mesh_obj:
-                print("✅ Objeto Mesh encontrado")
+                print("[OK] Objeto Mesh encontrado")
             
             # Aquí iría la lógica básica
-            print("Info: ✅ Conversión GTA SA completada con mejoras")
+            print("Info: [OK] Conversión GTA SA completada con mejoras")
             
         except Exception as e:
-            print(f"⚠️ Error en conversión básica: {e}")
+            print(f"[WARN] Error en conversión básica: {e}")
 
 
 def register():

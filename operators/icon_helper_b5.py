@@ -368,7 +368,7 @@ def _self_test():
     for test_icon in test_icons:
         mapped = get_icon(test_icon)
         valid = validate_icon_exists(mapped)
-        status = "✅" if valid else "⚠️"
+        status = "[OK]" if valid else "[WARN]"
         print(f"[ICON_HELPER] {status} {test_icon} -> {mapped}")
 
 # Ejecutar auto-test si se importa el módulo directamente

@@ -56,5 +56,5 @@ def _rasterize_direct_color(material, principled, base_socket, alpha_socket=None
         
         return True
     except Exception as e:
-        print(f"❌ Error rasterizando color sólido: {e}")
+        print(f"[ERROR] Error rasterizando color sólido: {e}")
         return False

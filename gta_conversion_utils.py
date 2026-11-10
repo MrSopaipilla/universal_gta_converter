@@ -13,7 +13,6 @@ Third-party algorithms:
 
 import bpy
 from typing import List, Optional, Set
-from mathutils import Vector
 
 class GTAConversionUtils:
     """
@@ -73,7 +72,7 @@ class GTAConversionUtils:
         Returns:
             bool: True si se realizó alguna acción de limpieza, False en caso contrario.
         """
-        self.log("🧹 Iniciando limpieza automática post-conversión completa...")
+        self.log("Iniciando limpieza automática post-conversión completa...")
         cleanup_performed = False
 
         # 1. Limpiar padre problemático del armature y asegurar jerarquía correcta.
@@ -92,7 +91,7 @@ class GTAConversionUtils:
             if self.apply_and_remove_shape_keys():
                 cleanup_performed = True
         else:
-            self.log("ℹ️ Colores de vértice y Shape Keys preservados por preferencia del usuario.")
+            self.log("[INFO] Colores de vértice y Shape Keys preservados por preferencia del usuario.")
 
         # 4. Forzar jerarquía final para máxima compatibilidad.
         if self._force_final_hierarchy(target_armature):
@@ -103,9 +102,9 @@ class GTAConversionUtils:
             cleanup_performed = True
 
         if cleanup_performed:
-            self.log("🎉 Limpieza automática post-conversión completada exitosamente.")
+            self.log("Limpieza automática post-conversión completada exitosamente.")
         else:
-            self.log("ℹ️ No se requirió ninguna limpieza adicional.")
+            self.log("[INFO] No se requirió ninguna limpieza adicional.")
             
         return cleanup_performed
 
@@ -174,7 +173,7 @@ class GTAConversionUtils:
         Returns True if successful, False otherwise.
         """
         if not mesh_obj or mesh_obj.type != 'MESH':
-            self.log("❌ Invalid mesh object for SKkeeper algorithm", "ERROR")
+            self.log("[ERROR] Invalid mesh object for SKkeeper algorithm", "ERROR")
             return False
         
         has_shapekeys = mesh_obj.data.shape_keys is not None and len(
@@ -209,7 +208,7 @@ class GTAConversionUtils:
             self._skkeeper_add_objs_shapekeys(receiver, [shapekey_obj])
             
             if receiver.data.shape_keys is None:
-                error_msg = (f"❌ IMPOSIBLE TRANSFERIR SHAPEKEY {shapekey_index} '{shapekey_names[shapekey_index]}'\n"
+                error_msg = (f"[ERROR] IMPOSIBLE TRANSFERIR SHAPEKEY {shapekey_index} '{shapekey_names[shapekey_index]}'\n"
                            "El shapekey no tiene el mismo número de vértices que la base después de aplicar modificadores.\n"
                            "Esto probablemente se debe a un modificador problemático (Decimate, Weld).")
                 self.log(error_msg, "ERROR")
@@ -218,7 +217,7 @@ class GTAConversionUtils:
             
             num_transferred_keys = len(receiver.data.shape_keys.key_blocks) - 1
             if num_transferred_keys != shapekey_index:
-                error_msg = (f"❌ IMPOSIBLE TRANSFERIR SHAPEKEY {shapekey_index} '{shapekey_names[shapekey_index]}'\n"
+                error_msg = (f"[ERROR] IMPOSIBLE TRANSFERIR SHAPEKEY {shapekey_index} '{shapekey_names[shapekey_index]}'\n"
                            "El shapekey no tiene el mismo número de vértices que la base.")
                 self.log(error_msg, "ERROR")
                 bpy.data.objects.remove(receiver, do_unlink=True)
@@ -258,9 +257,9 @@ class GTAConversionUtils:
         
         for child in children_to_reparent:
             child.parent = receiver
-            self.log(f"  ✅ Re-parentado '{child.name}' al nuevo mesh")
+            self.log(f"  [OK] Re-parentado '{child.name}' al nuevo mesh")
         
-        self.log(f"✅ Modificadores aplicados con shapekeys preservados en '{receiver.name}'")
+        self.log(f"[OK] Modificadores aplicados con shapekeys preservados en '{receiver.name}'")
         return True
 
     def auto_cleanup_post_conversion_with_parent(self, settings, target_armature: bpy.types.Object) -> bool:
@@ -271,11 +270,11 @@ class GTAConversionUtils:
         Returns:
             bool: True si la limpieza y conversión se realizaron exitosamente.
         """
-        self.log("🧹 Iniciando limpieza post-conversión con conversión de malla...")
+        self.log("Iniciando limpieza post-conversión con conversión de malla...")
         
         mesh_obj = bpy.data.objects.get(self.TARGET_MESH_NAME)
         if not mesh_obj or mesh_obj.type != 'MESH':
-            self.log(f"❌ No se encontró la malla principal '{self.TARGET_MESH_NAME}' para la conversión.", "ERROR")
+            self.log(f"[ERROR] No se encontró la malla principal '{self.TARGET_MESH_NAME}' para la conversión.", "ERROR")
             return False
 
         # Guardar estado de selección
@@ -290,21 +289,21 @@ class GTAConversionUtils:
                 has_modifiers = len(mesh_obj.modifiers) > 0
                 
                 if has_shapekeys and has_modifiers:
-                    self.log("🔹 Modo 'Mantener Shapekeys' activado - usando algoritmo SKkeeper...")
+                    self.log("Modo 'Mantener Shapekeys' activado - usando algoritmo SKkeeper...")
                     success = self.apply_modifiers_keep_shapekeys(mesh_obj)
                     if not success:
-                        self.log("❌ Error al aplicar modificadores con SKkeeper", "ERROR")
+                        self.log("[ERROR] Error al aplicar modificadores con SKkeeper", "ERROR")
                         return False
                     mesh_obj = bpy.data.objects.get(self.TARGET_MESH_NAME)
                 elif has_modifiers:
-                    self.log("🔹 Sin shapekeys - aplicando modificadores directamente...")
+                    self.log("Sin shapekeys - aplicando modificadores directamente...")
                     bpy.ops.object.select_all(action='DESELECT')
                     mesh_obj.select_set(True)
                     bpy.context.view_layer.objects.active = mesh_obj
                     bpy.ops.object.convert(target='MESH')
-                    self.log("✅ Malla convertida (modificadores aplicados).")
+                    self.log("[OK] Malla convertida (modificadores aplicados).")
                 else:
-                    self.log("🔹 Mantener Shapekeys: no hay modificadores pendientes, omitiendo...")
+                    self.log("Mantener Shapekeys: no hay modificadores pendientes, omitiendo...")
             else:
                 bpy.ops.object.select_all(action='DESELECT')
                 mesh_obj.select_set(True)
@@ -312,10 +311,10 @@ class GTAConversionUtils:
                 
                 self.log(f"Convirtiendo '{mesh_obj.name}' a malla (Visual Geometry to Mesh)...")
                 bpy.ops.object.convert(target='MESH')
-                self.log("✅ Malla convertida (modificadores aplicados).")
+                self.log("[OK] Malla convertida (modificadores aplicados).")
 
         except Exception as e:
-            self.log(f"❌ Error al convertir la malla: {e}", "ERROR")
+            self.log(f"[ERROR] Error al convertir la malla: {e}", "ERROR")
             return False
         finally:
             bpy.ops.object.select_all(action='DESELECT')
@@ -331,7 +330,7 @@ class GTAConversionUtils:
             else:
                 self.log("    ... no se pudo purgar o no había nada que purgar.")
         
-        self.log("🎉 Limpieza con conversión de malla completada.")
+        self.log("Limpieza con conversión de malla completada.")
         return True
 
     # --- Métodos de Limpieza y Procesamiento de Geometría ---
@@ -358,10 +357,10 @@ class GTAConversionUtils:
                     
                 try:
                     bpy.data.objects.remove(obj, do_unlink=True)
-                    self.log(f"✅ Malla problemática '{obj_name}' eliminada.")
+                    self.log(f"[OK] Malla problemática '{obj_name}' eliminada.")
                     cleaned_count += 1
                 except Exception as e:
-                    self.log(f"❌ Error al eliminar la malla '{obj_name}': {e}", "ERROR")
+                    self.log(f"[ERROR] Error al eliminar la malla '{obj_name}': {e}", "ERROR")
         
         if cleaned_count > 0:
             self.log(f"Total de mallas problemáticas eliminadas: {cleaned_count}")
@@ -389,7 +388,7 @@ class GTAConversionUtils:
                         removed_count += 1
         
         if removed_count > 0:
-            self.log(f"✅ Atributos de color eliminados de los objetos.")
+            self.log(f"[OK] Atributos de color eliminados de los objetos.")
         return removed_count > 0
 
     def apply_and_remove_shape_keys(self) -> bool:
@@ -409,10 +408,10 @@ class GTAConversionUtils:
                     # La operación requiere que el objeto sea el activo
                     bpy.context.view_layer.objects.active = obj
                     bpy.ops.object.shape_key_remove(all=True, apply_mix=True)
-                    self.log(f"✅ Shape Keys procesados en: {obj.name}")
+                    self.log(f"[OK] Shape Keys procesados en: {obj.name}")
                     processed_count += 1
                 except Exception as e:
-                    self.log(f"⚠️ No se pudieron procesar Shape Keys en '{obj.name}': {e}", "WARNING")
+                    self.log(f"[WARN] No se pudieron procesar Shape Keys en '{obj.name}': {e}", "WARNING")
                 finally:
                     # Restaurar el objeto activo original
                     bpy.context.view_layer.objects.active = original_active
@@ -427,10 +426,10 @@ class GTAConversionUtils:
         self.log("Limpiando datos huérfanos (Orphan Data)...")
         try:
             bpy.ops.outliner.orphans_purge(do_local_ids=True, do_linked_ids=True, do_recursive=True)
-            self.log("✅ Datos huérfanos purgados.")
+            self.log("[OK] Datos huérfanos purgados.")
             return True
         except Exception as e:
-            self.log(f"❌ No se pudo purgar datos huérfanos: {e}", "ERROR")
+            self.log(f"[ERROR] No se pudo purgar datos huérfanos: {e}", "ERROR")
             return False
 
     # --- Métodos de Jerarquía y Estructura de Objetos ---
@@ -449,15 +448,15 @@ class GTAConversionUtils:
         
         # Si el padre es una malla con vértices, es una malla importante. ¡No borrar!
         if parent_obj.type == 'MESH' and parent_obj.data and len(parent_obj.data.vertices) > 0:
-            self.log(f"🛡️ Padre '{parent_obj.name}' es una malla importante. Se preservará la jerarquía.")
+            self.log(f"Padre '{parent_obj.name}' es una malla importante. Se preservará la jerarquía.")
             return self._establish_mesh_armature_hierarchy(target_armature, parent_obj)
 
         if not is_problematic:
-            self.log(f"ℹ️ Padre '{parent_obj.name}' no parece problemático. Se intentará re-jerarquizar.")
+            self.log(f"[INFO] Padre '{parent_obj.name}' no parece problemático. Se intentará re-jerarquizar.")
             return self._establish_mesh_armature_hierarchy(target_armature)
 
         # Si llegamos aquí, el padre es problemático y debe ser eliminado.
-        self.log(f"🗑️ Eliminando objeto padre problemático: {parent_obj.name} ({parent_obj.type})")
+        self.log(f"Eliminando objeto padre problemático: {parent_obj.name} ({parent_obj.type})")
         try:
             # Liberar al armature y otros hijos
             target_armature.parent = None
@@ -466,12 +465,12 @@ class GTAConversionUtils:
             
             # Eliminar el objeto padre
             bpy.data.objects.remove(parent_obj, do_unlink=True)
-            self.log(f"✅ Objeto padre problemático '{parent_obj.name}' eliminado.")
+            self.log(f"[OK] Objeto padre problemático '{parent_obj.name}' eliminado.")
             
             # Intentar establecer la jerarquía correcta después de la eliminación
             return self._establish_mesh_armature_hierarchy(target_armature)
         except Exception as e:
-            self.log(f"❌ Error eliminando objeto padre '{parent_obj.name}': {e}", "ERROR")
+            self.log(f"[ERROR] Error eliminando objeto padre '{parent_obj.name}': {e}", "ERROR")
             return False
 
     def _establish_mesh_armature_hierarchy(self, armature_obj: bpy.types.Object, mesh_obj: Optional[bpy.types.Object] = None) -> bool:
@@ -483,11 +482,11 @@ class GTAConversionUtils:
             mesh_obj = bpy.data.objects.get(self.TARGET_MESH_NAME)
 
         if not mesh_obj or mesh_obj.type != 'MESH':
-            self.log(f"❌ No se encontró la malla principal '{self.TARGET_MESH_NAME}' para establecer la jerarquía.", "ERROR")
+            self.log(f"[ERROR] No se encontró la malla principal '{self.TARGET_MESH_NAME}' para establecer la jerarquía.", "ERROR")
             return False
         
         if not armature_obj or armature_obj.type != 'ARMATURE':
-            self.log("❌ No se proporcionó un armature válido.", "ERROR")
+            self.log("[ERROR] No se proporcionó un armature válido.", "ERROR")
             return False
 
         # Desvincular el armature de cualquier padre anterior y resetear su matriz
@@ -498,7 +497,7 @@ class GTAConversionUtils:
         armature_obj.parent = mesh_obj
         armature_obj.parent_type = 'OBJECT'
         
-        self.log(f"✅ Jerarquía establecida: {mesh_obj.name} (Padre) -> {armature_obj.name} (Hijo)")
+        self.log(f"[OK] Jerarquía establecida: {mesh_obj.name} (Padre) -> {armature_obj.name} (Hijo)")
         return True
 
     def _force_final_hierarchy(self, target_armature: bpy.types.Object) -> bool:
@@ -506,7 +505,7 @@ class GTAConversionUtils:
         (Helper privado) Como último recurso, asegura que solo haya un armature (el target)
         y que sea hijo de la malla principal.
         """
-        self.log("🔧 Forzando jerarquía final y limpiando armatures extra...")
+        self.log("Forzando jerarquía final y limpiando armatures extra...")
         
         main_mesh = bpy.data.objects.get(self.TARGET_MESH_NAME)
         if not main_mesh:
@@ -542,7 +541,7 @@ class GTAConversionUtils:
                     processed_count += 1
         
         if processed_count > 0:
-            self.log(f"✅ {processed_count} UV Maps han sido renombrados a '{self.UV_MAP_NAME}'.")
+            self.log(f"[OK] {processed_count} UV Maps han sido renombrados a '{self.UV_MAP_NAME}'.")
         return processed_count > 0
         
     def ensure_single_armature_modifier(self, mesh_obj: bpy.types.Object, target_armature: bpy.types.Object) -> bool:
@@ -562,129 +561,5 @@ class GTAConversionUtils:
         mod.object = target_armature
         mod.use_vertex_groups = True
         
-        self.log(f"✅ Modificador '{self.TARGET_ARMATURE_MODIFIER_NAME}' creado y vinculado a '{target_armature.name}'.")
+        self.log(f"[OK] Modificador '{self.TARGET_ARMATURE_MODIFIER_NAME}' creado y vinculado a '{target_armature.name}'.")
         return True
-
-    # --- Métodos de Posicionamiento de Huesos (Adaptado de MixamoGTAConverter) ---
-
-    def position_finger_bones_conservative(self, armature_obj: bpy.types.Object) -> bool:
-        """Position finger bones close to reference positions with minimal displacement."""
-        if not armature_obj or armature_obj.type != 'ARMATURE':
-            return False
-        
-        self.log("Positioning finger bones conservatively near reference positions...")
-        
-        # Ensure we are in EDIT mode
-        original_mode = armature_obj.mode
-        bpy.context.view_layer.objects.active = armature_obj
-        bpy.ops.object.mode_set(mode='EDIT')
-        
-        bones_moved = 0
-        
-        # Get reference bones for positioning
-        left_hand = armature_obj.data.edit_bones.get('mixamorig:LeftHand')
-        right_hand = armature_obj.data.edit_bones.get('mixamorig:RightHand')
-        left_middle1 = armature_obj.data.edit_bones.get('mixamorig:LeftHandMiddle1')
-        right_middle1 = armature_obj.data.edit_bones.get('mixamorig:RightHandMiddle1')
-        
-        # Process left hand fingers
-        if left_hand and left_middle1:
-            bones_moved += self._position_hand_fingers_conservative('left', left_hand, left_middle1, armature_obj)
-        
-        # Process right hand fingers
-        if right_hand and right_middle1:
-            bones_moved += self._position_hand_fingers_conservative('right', right_hand, right_middle1, armature_obj)
-        
-        bpy.ops.object.mode_set(mode=original_mode)
-        self.log(f"Successfully repositioned {bones_moved} finger bones near reference positions")
-        return bones_moved > 0
-
-    def _position_hand_fingers_conservative(self, side: str, hand_bone, reference_bone, armature_obj) -> int:
-        """Position finger bones conservatively close to the reference bone."""
-        bones_moved = 0
-        side_prefix = 'mixamorig:LeftHand' if side == 'left' else 'mixamorig:RightHand'
-        
-        # Define finger types and their bones
-        finger_types = ['Index', 'Middle', 'Ring', 'Pinky', 'Thumb']
-        finger_bones_per_type = ['1', '2', '3']
-        
-        # Get reference position and direction
-        reference_pos = reference_bone.head.copy()
-        reference_tail = reference_bone.tail.copy()
-        reference_vector = reference_tail - reference_pos
-        reference_length = reference_vector.length
-        reference_direction = reference_vector.normalized()
-        
-        # Calculate hand direction
-        hand_vector = hand_bone.tail - hand_bone.head
-        hand_direction = hand_vector.normalized()
-        
-        # Create a small perpendicular offset for finger spacing (much smaller than before)
-        # Using a default Up vector if hand direction is too vertical
-        if abs(hand_direction.z) < 0.9:
-            perpendicular = Vector((-hand_direction.y, hand_direction.x, 0)).normalized()
-        else:
-            perpendicular = Vector((1, 0, 0))
-        
-        if side == 'right':
-            perpendicular = -perpendicular
-        
-        # Position each finger type with minimal offset from reference
-        for finger_index, finger_type in enumerate(finger_types):
-            finger_bones = []
-            
-            # Collect all bones for this finger type
-            for bone_num in finger_bones_per_type:
-                bone_name = f"{side_prefix}{finger_type}{bone_num}"
-                bone = armature_obj.data.edit_bones.get(bone_name)
-                if bone:
-                    finger_bones.append(bone)
-            
-            if not finger_bones:
-                continue
-            
-            # Sort bones by their number (just in case)
-            finger_bones.sort(key=lambda b: b.name[-1])
-            
-            # Calculate very small finger offset from reference position
-            if finger_type == 'Middle':
-                # Middle finger stays exactly at reference position
-                base_offset = Vector((0, 0, 0))
-            elif finger_type == 'Index':
-                # Index finger very close to middle
-                base_offset = perpendicular * (reference_length * 0.1)
-            elif finger_type == 'Ring':
-                # Ring finger very close to middle, other side
-                base_offset = perpendicular * (reference_length * -0.1)
-            elif finger_type == 'Pinky':
-                # Pinky slightly further but still close
-                base_offset = perpendicular * (reference_length * -0.2)
-            else:  # Thumb
-                # Thumb positioned closer to hand but still near reference area
-                thumb_direction = hand_direction.cross(perpendicular).normalized()
-                base_offset = thumb_direction * (reference_length * 0.15) + perpendicular * (reference_length * 0.1)
-            
-            # Position each bone in the finger chain
-            for i, bone in enumerate(finger_bones):
-                # Preserve original bone length and direction as much as possible
-                original_length = (bone.tail - bone.head).length
-                original_direction = (bone.tail - bone.head).normalized()
-                
-                # Small chain offset (much smaller than before)
-                chain_offset = reference_direction * (reference_length * 0.3 * i)
-                
-                # Set new position close to reference
-                bone.head = reference_pos + base_offset + chain_offset
-                
-                # Try to preserve original bone direction, but use reference direction if needed
-                if i == 0:
-                    bone.tail = bone.head + reference_direction * original_length
-                else:
-                    # For subsequent bones, blend between original and reference direction
-                    blended_direction = (original_direction + reference_direction).normalized()
-                    bone.tail = bone.head + blended_direction * original_length
-                
-                bones_moved += 1
-                self.log(f"Repositioned {side} {finger_type} bone: {bone.name} (close to reference)")
-        
-        return bones_moved

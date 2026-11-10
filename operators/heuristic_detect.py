@@ -61,7 +61,7 @@ class UNIVERSALGTA_OT_heuristic_detect(Operator):
             from ..utils.bone_sorting import sort_bone_mappings_in_place
             sort_bone_mappings_in_place(settings)
         except Exception as e:
-            print(f"⚠️ Error al ordenar mappings de huesos: {e}")
+            print(f"[WARN] Error al ordenar mappings de huesos: {e}")
 
         enabled_count = sum(1 for m in settings.bone_mappings if m.enabled)
 

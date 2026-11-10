@@ -26,10 +26,10 @@ def _bake_pose_and_clear_constraints(armature_obj):
             for con in list(pbone.constraints):
                 pbone.constraints.remove(con)
         bpy.ops.object.mode_set(mode='OBJECT')
-        print(f"✅ Pose bakada y constraints eliminadas en: {armature_obj.name}")
+        print(f"[OK] Pose bakada y constraints eliminadas en: {armature_obj.name}")
         return True
     except Exception as e:
-        print(f"⚠️ Error bakando pose de {armature_obj.name}: {e}")
+        print(f"[WARN] Error bakando pose de {armature_obj.name}: {e}")
         try:
             bpy.ops.object.mode_set(mode='OBJECT')
         except Exception:
@@ -112,7 +112,7 @@ class UNIVERSALGTA_OT_adjust_skin_height(bpy.types.Operator):
                             except Exception:
                                 v = None
                         if v is not None and matches(v):
-                            print(f"  ✓ Encontrado bone_id={target_id} en: {b.name}")
+                            print(f"  [OK] Encontrado bone_id={target_id} en: {b.name}")
                             return b.name
                     except Exception as e:
                         print(f"  ! Error accediendo bone {b.name}: {str(e)}")
@@ -368,7 +368,7 @@ class UNIVERSALGTA_OT_adjust_skin_height(bpy.types.Operator):
                     try:
                         if o and o.name in context.scene.objects:
                             safe_select.append(o)
-                    except:
+                    except Exception:
                         pass
                         
                 for o in safe_select:

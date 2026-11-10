@@ -66,14 +66,14 @@ class UNIVERSALGTA_OT_validate_mappings_fixed(Operator):
             # Método 1: pose.bones
             if armature_obj.pose and armature_obj.pose.bones:
                 return [b.name for b in armature_obj.pose.bones]
-        except:
+        except Exception:
             pass
         
         try:
             # Método 2: data.bones
             if armature_obj.data and armature_obj.data.bones:
                 return [b.name for b in armature_obj.data.bones]
-        except:
+        except Exception:
             pass
         
         return []
@@ -209,7 +209,7 @@ class UNIVERSALGTA_OT_validate_mappings_and_disable_invalid(Operator):
                 
                 if source_valid and target_valid:
                     valid_count += 1
-                    print(f"[VALIDATE] ✅ Mapeo #{i+1}: {mapping.source_bone} -> {mapping.target_bone}")
+                    print(f"[VALIDATE] [OK] Mapeo #{i+1}: {mapping.source_bone} -> {mapping.target_bone}")
                 else:
                     mapping.enabled = False
                     disabled_count += 1
@@ -218,7 +218,7 @@ class UNIVERSALGTA_OT_validate_mappings_and_disable_invalid(Operator):
                         issues.append("source no existe")
                     if not target_valid:
                         issues.append("target no existe")
-                    print(f"[VALIDATE] ❌ Mapeo #{i+1} deshabilitado: {' y '.join(issues)}")
+                    print(f"[VALIDATE] [ERROR] Mapeo #{i+1} deshabilitado: {' y '.join(issues)}")
             
             message = f"Validación completada: {valid_count} válidos, {disabled_count} deshabilitados"
             self.report({'INFO'}, message)

@@ -411,7 +411,7 @@ class ExternalPoseApplier:
             try:
                 self.cleanup_applied_constraints(target_armature, constraints_applied)
                 bpy.ops.object.mode_set(mode='OBJECT')
-            except:
+            except Exception:
                 pass
             return False
     
@@ -566,9 +566,9 @@ if __name__ == "__main__":
     success = applier.execute_full_pose_application()
     
     if success:
-        print("✅ Aplicación de pose externa exitosa")
+        print("[OK] Aplicación de pose externa exitosa")
     else:
-        print("❌ Error en aplicación de pose externa")
+        print("[ERROR] Error en aplicación de pose externa")
 
 
 # === FUNCIONES MEJORADAS PARA CONVERSIÓN COMPLETA ===

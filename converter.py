@@ -201,7 +201,7 @@ class UniversalGTAConverter:
             self.log(f"Error aplicando constraints: {e}", "ERROR")
             try:
                 bpy.ops.object.mode_set(mode='OBJECT')
-            except:
+            except Exception:
                 pass
             return 0
 
@@ -224,9 +224,9 @@ class UniversalGTAConverter:
             
             success = utils.cleanup_target_armature_parent(target_armature)
             if success:
-                self.log("✅ Objeto padre del target_armature eliminado exitosamente")
+                self.log("[OK] Objeto padre del target_armature eliminado exitosamente")
             else:
-                self.log("ℹ️ No se requirió eliminación de objeto padre")
+                self.log("[INFO] No se requirió eliminación de objeto padre")
             
             return success
             
@@ -251,17 +251,11 @@ class UniversalGTAConverter:
             
             self.log(f"Armature objetivo detectado: {target_armature.name}")
             
-            # Detectar armature source para dedos
-            source_armature = None
-            if self.settings and hasattr(self.settings, 'source_armature'):
-                source_armature = self.settings.source_armature
-
             # 2-9. Ejecutar todos los pasos secuenciales
             steps = [
                 ("Procesando UV Maps", lambda: utils.process_uv_maps(target_armature)),
                 ("Eliminando animaciones", utils.clear_all_animations),
                 ("Aplicando transformaciones", utils.apply_all_transforms),
-                ("Posicionando dedos", lambda: utils.position_finger_bones_conservative(source_armature) if source_armature else self.log("Saltando dedos, no source armature")),
                 ("Procesando shapekeys", lambda: utils.apply_and_remove_shapekeys(target_armature)),
                 ("Uniendo mallas", lambda: utils.join_all_meshes(target_armature)),
                 ("Configurando materiales", utils.configure_materials_gta),
@@ -272,18 +266,18 @@ class UniversalGTAConverter:
                 self.log(f"Ejecutando: {step_name}")
                 try:
                     result = step_func()
-                    self.log(f"✅ {step_name}: {result}")
+                    self.log(f"[OK] {step_name}: {result}")
                 except Exception as e:
-                    self.log(f"❌ Error en {step_name}: {e}", "ERROR")
+                    self.log(f"[ERROR] Error en {step_name}: {e}", "ERROR")
             
             # Aplicar pose personalizada
             self.log("Aplicando pose personalizada")
             try:
                 from .external_pose_caller import apply_pose_for_complete_conversion
                 pose_success = apply_pose_for_complete_conversion(target_armature)
-                self.log(f"✅ Pose aplicada: {pose_success}")
+                self.log(f"[OK] Pose aplicada: {pose_success}")
             except ImportError:
-                self.log("⚠️ external_pose_caller no disponible para pose", "WARNING")
+                self.log("[WARN] external_pose_caller no disponible para pose", "WARNING")
             
             # Finalizar
             self.log("=== CONVERSIÓN COMPLETA FINALIZADA ===")
@@ -383,7 +377,7 @@ class UniversalGTAConverter:
             self.log(f"Error aplicando constraints: {e}", "ERROR")
             try:
                 bpy.ops.object.mode_set(mode='OBJECT')
-            except:
+            except Exception:
                 pass
             return 0
 

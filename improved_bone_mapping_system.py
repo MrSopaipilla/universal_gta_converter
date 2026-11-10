@@ -62,7 +62,7 @@ class ImprovedBoneMappingSystem:
         try:
             with open(mapping_file, 'w', encoding='utf-8') as f:
                 json.dump(mapping_data, f, indent=2, ensure_ascii=False)
-            print(f"💾 Mapeo guardado en caché: {mapping_file.name}")
+            print(f"Mapeo guardado en caché: {mapping_file.name}")
             return True
         except Exception as e:
             print(f"Error guardando mapeo en caché: {e}")
@@ -92,7 +92,7 @@ class ImprovedBoneMappingSystem:
             if mapping_data.get("signature") != signature:
                 return None
             
-            print(f"📂 Mapeo cargado desde caché: {mapping_file.name}")
+            print(f"Mapeo cargado desde caché: {mapping_file.name}")
             return mapping_data
         except Exception as e:
             print(f"Error cargando mapeo desde caché: {e}")
@@ -132,7 +132,7 @@ class ImprovedBoneMappingSystem:
                 new_mapping.enabled = True
                 applied_count += 1
         
-        print(f"📥 Aplicados {applied_count} mapeos desde caché")
+        print(f"Aplicados {applied_count} mapeos desde caché")
         return applied_count > 0
 
 class UNIVERSALGTA_OT_load_cached_mapping(Operator):
@@ -161,7 +161,7 @@ class UNIVERSALGTA_OT_load_cached_mapping(Operator):
                 from .utils.bone_sorting import sort_bone_mappings_in_place
                 sort_bone_mappings_in_place(settings)
             except Exception as e:
-                print(f"⚠️ Error al ordenar mappings de huesos: {e}")
+                print(f"[WARN] Error al ordenar mappings de huesos: {e}")
             self.report({'INFO'}, f"Mapeo cargado desde caché: {len(cached_data.get('mappings', []))} entries")
         else:
             self.report({'WARNING'}, "No se pudieron aplicar mapeos desde caché")

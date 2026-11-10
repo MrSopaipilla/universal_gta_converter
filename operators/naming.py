@@ -155,7 +155,7 @@ class UNIVERSALGTA_OT_reset_names(Operator):
         # Resetear nombres en configuración
         settings.skin_name = "MySkin"
         settings.author_nickname = "Author"
-        settings.name_validation_message = "✅ Nombres reseteados"
+        settings.name_validation_message = "Nombres reseteados"
         
         self.report({'INFO'}, "Nombres reseteados a valores por defecto")
         return {'FINISHED'}
@@ -191,10 +191,10 @@ class UNIVERSALGTA_OT_validate_names(Operator):
         
         # Mostrar resultados
         if issues:
-            settings.name_validation_message = "❌ " + "; ".join(issues)
+            settings.name_validation_message = "; ".join(issues)
             self.report({'ERROR'}, f"Validación falló: {'; '.join(issues)}")
         else:
-            settings.name_validation_message = "✅ Todos los nombres son válidos"
+            settings.name_validation_message = "Todos los nombres son válidos"
             self.report({'INFO'}, "Todos los nombres son válidos")
         
         return {'FINISHED'}
@@ -229,13 +229,13 @@ class UNIVERSALGTA_OT_auto_generate_names(Operator):
             clean_author = re.sub(r'[^a-zA-Z0-9_-]', '_', system_user)
             if clean_author:
                 author_name = clean_author[:32]
-        except:
+        except Exception:
             pass
         
         # Aplicar nombres generados
         settings.skin_name = skin_name
         settings.author_nickname = author_name
-        settings.name_validation_message = "✅ Nombres generados automáticamente"
+        settings.name_validation_message = "Nombres generados automáticamente"
         
         self.report({'INFO'}, f"Nombres generados: Skin='{skin_name}', Autor='{author_name}'")
         return {'FINISHED'}

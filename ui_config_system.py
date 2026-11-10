@@ -22,10 +22,10 @@ class UIOrderManager:
     @classmethod
     def validate_panel_order(cls):
         """Validar que el orden de paneles sea correcto"""
-        print("[UI_CONFIG] 🎯 Validando orden de paneles...")
+        print("[UI_CONFIG] Validando orden de paneles...")
         
         for panel_id, name, order in cls.PANEL_ORDER:
-            print(f"[UI_CONFIG] ✓ [{order}] {panel_id} = {name}")
+            print(f"[UI_CONFIG] [OK] [{order}] {panel_id} = {name}")
         
         return True
     
@@ -52,23 +52,23 @@ class UIOrderManager:
             with open(config_path, 'w', encoding='utf-8') as f:
                 json.dump(config_data, f, indent=2, ensure_ascii=False)
             
-            print(f"[UI_CONFIG] ✅ Orden guardado: {config_path}")
+            print(f"[UI_CONFIG] [OK] Orden guardado: {config_path}")
             return True
         except Exception as e:
-            print(f"[UI_CONFIG] ❌ Error guardando: {e}")
+            print(f"[UI_CONFIG] [ERROR] Error guardando: {e}")
             return False
     
     @classmethod
     def enforce_panel_order_on_startup(cls):
         """Forzar orden correcto al iniciar"""
-        print("[UI_CONFIG] 🚀 Forzando orden correcto de paneles...")
+        print("[UI_CONFIG] Forzando orden correcto de paneles...")
         
         # Validar y guardar
         if cls.validate_panel_order():
             cls.save_current_order()
-            print("[UI_CONFIG] ✅ Orden de paneles establecido correctamente")
+            print("[UI_CONFIG] [OK] Orden de paneles establecido correctamente")
         else:
-            print("[UI_CONFIG] ⚠ Warning: Problemas con orden de paneles")
+            print("[UI_CONFIG] [WARN] Problemas con orden de paneles")
 
 class UNIVERSALGTA_OT_fix_panel_order(bpy.types.Operator):
     """Operador para corregir orden de paneles manualmente"""

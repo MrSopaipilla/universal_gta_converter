@@ -56,7 +56,7 @@ class MaterialBackup:
                             input_data['default_value'] = tuple(val)
                         else:
                             input_data['default_value'] = val
-                    except:
+                    except Exception:
                         pass
                 
                 node_data['inputs'][inp.name] = input_data
@@ -91,7 +91,7 @@ class MaterialBackup:
             }
             self.links_data.append(link_data)
         
-        print(f"   💾 Backup: {len(self.nodes_data)} nodos, {len(self.links_data)} links")
+        print(f"   Backup: {len(self.nodes_data)} nodos, {len(self.links_data)} links")
         return True
     
     def restore(self):
@@ -137,7 +137,7 @@ class MaterialBackup:
                     if 'default_value' in inp_data and hasattr(inp, 'default_value'):
                         try:
                             inp.default_value = inp_data['default_value']
-                        except:
+                        except Exception:
                             pass
             
             nodes_map[node_name] = new_node
@@ -155,7 +155,7 @@ class MaterialBackup:
                     if from_socket and to_socket:
                         links.new(from_socket, to_socket)
             except Exception as e:
-                print(f"   ⚠️ Error recreando link: {e}")
+                print(f"   [WARN] Error recreando link: {e}")
         
-        print(f"   ♻️ Restore: Material restaurado completamente")
+        print(f"   Restore: Material restaurado completamente")
         return True

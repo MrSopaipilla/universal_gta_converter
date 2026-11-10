@@ -57,10 +57,10 @@ class RigProfileSystem:
         
         # CORREGIDO: Umbral más bajo para aceptar detecciones
         if highest_confidence >= 0.4:  # Reducido de 0.6 a 0.4
-            print(f"[RIG_DETECT] ✅ Detectado: {best_match} (confianza: {highest_confidence:.3f})")
+            print(f"[RIG_DETECT] [OK] Detectado: {best_match} (confianza: {highest_confidence:.3f})")
             return best_match, highest_confidence
         
-        print(f"[RIG_DETECT] ❌ Confianza insuficiente (mejor: {highest_confidence:.3f})")
+        print(f"[RIG_DETECT] [ERROR] Confianza insuficiente (mejor: {highest_confidence:.3f})")
         return None, highest_confidence
     
     # Prefixes that identify DAZ Studio expendable bones.
@@ -197,7 +197,7 @@ class RigProfileSystem:
             # Verificar que el target también existe
             if found_source and target_bone in target_bones:
                 valid_mappings.append((found_source, target_bone))
-                print(f"[RIG_APPLY] ✅ Mapeo válido: {found_source} -> {target_bone}")
+                print(f"[RIG_APPLY] [OK] Mapeo válido: {found_source} -> {target_bone}")
             else:
                 invalid_mappings.append((source_pattern, target_bone))
                 missing_info = []
@@ -205,7 +205,7 @@ class RigProfileSystem:
                     missing_info.append(f"source '{source_pattern}' no encontrado")
                 if target_bone not in target_bones:
                     missing_info.append(f"target '{target_bone}' no existe")
-                print(f"[RIG_APPLY] ❌ Mapeo inválido: {source_pattern} -> {target_bone} ({', '.join(missing_info)})")
+                print(f"[RIG_APPLY] [ERROR] Mapeo inválido: {source_pattern} -> {target_bone} ({', '.join(missing_info)})")
         
         result = {
             "success": True,
@@ -222,7 +222,7 @@ class RigProfileSystem:
             "coverage_percentage": (len(valid_mappings) / len(source_bones)) * 100 if source_bones else 0
         }
         
-        print(f"[RIG_APPLY] ✅ Perfil aplicado: {result['profile_display_name']}")
+        print(f"[RIG_APPLY] [OK] Perfil aplicado: {result['profile_display_name']}")
         print(f"[RIG_APPLY] Mapeos válidos: {len(valid_mappings)}")
         print(f"[RIG_APPLY] Mapeos inválidos: {len(invalid_mappings)}")
         

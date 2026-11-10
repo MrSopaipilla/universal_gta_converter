@@ -4,6 +4,10 @@ import re
 from typing import List, Dict
 from mathutils import Vector
 
+from ..gta_sa_bones import GTASABones
+from ..utils.bone_roll import reset_base_rolls
+from ..utils.finger_anchor import collect_finger_sources, compute_finger_anchors, place_finger_bones
+
 class UNIVERSALGTA_OT_execute_conversion(Operator):
     """Convertidor GTA SA Definitivo"""
     bl_idname = "universalgta.execute_conversion"
@@ -21,10 +25,10 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
         objects_to_process = [o for o in target_objects if o.type == 'MESH']
         
         if not objects_to_process:
-             print("⚠️ No hay objetos mesh seleccionados para limpiar UV maps.")
+             print("[WARN] No hay objetos mesh seleccionados para limpiar UV maps.")
              return
 
-        print(f"🧹 Iniciando limpieza de UV maps en {len(objects_to_process)} objetos...")
+        print(f"Iniciando limpieza de UV maps en {len(objects_to_process)} objetos...")
         for obj in objects_to_process:
             uv_layers = obj.data.uv_layers
             if len(uv_layers) > 1:
@@ -46,7 +50,7 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
                 to_remove_names = [uv.name for uv in uv_layers if uv.name != survivor_name]
                 
                 if to_remove_names:
-                    print(f"   🧹 '{obj.name}': Manteniendo '{survivor_name}', borrando {len(to_remove_names)} extras...")
+                    print(f"   '{obj.name}': Manteniendo '{survivor_name}', borrando {len(to_remove_names)} extras...")
                 
                 for name in to_remove_names:
                     try:
@@ -54,7 +58,7 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
                         if uv:
                             uv_layers.remove(uv)
                     except Exception as e:
-                        print(f"   ⚠️ Error al borrar UV {name} en {obj.name}: {e}")
+                        print(f"   [WARN] Error al borrar UV {name} en {obj.name}: {e}")
     
     @staticmethod
     def _has_pose_constraints(armature_obj):
@@ -87,10 +91,10 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
                 for con in list(pbone.constraints):
                     pbone.constraints.remove(con)
             bpy.ops.object.mode_set(mode='OBJECT')
-            print(f"✅ Pose bakada y constraints eliminadas en: {armature_obj.name}")
+            print(f"[OK] Pose bakada y constraints eliminadas en: {armature_obj.name}")
             return True
         except Exception as e:
-            print(f"⚠️ Error bakando pose de {armature_obj.name}: {e}")
+            print(f"[WARN] Error bakando pose de {armature_obj.name}: {e}")
             try:
                 bpy.ops.object.mode_set(mode='OBJECT')
             except Exception:
@@ -99,266 +103,140 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
 
     def execute(self, context):
         """Conversión a GTA SA"""
-        
-        # Limpiar datos huérfanos antes de comenzar
-        print("🧹 Limpiando datos huérfanos antes de la conversión...")
+        settings = getattr(context.scene, 'universal_gta_settings', None)
+
+        validation_error = self.validate_inputs(context, settings)
+        if validation_error:
+            self.report({'ERROR'}, validation_error)
+            print(f"[ERROR] Conversión cancelada: {validation_error}")
+            return {'CANCELLED'}
+
+        self.ensure_object_mode(context)
+        self.make_conversion_objects_editable(settings)
+
+        print("Limpiando datos huérfanos antes de la conversión...")
         try:
-            # Realizar múltiples pasadas para asegurar una limpieza completa
-            for _ in range(3):  # 3 pasadas para estar seguros
-                bpy.ops.outliner.orphans_purge(do_recursive=True)
+            bpy.ops.outliner.orphans_purge(do_recursive=True)
         except Exception as e:
-            print(f"⚠️ Advertencia al limpiar datos huérfanos: {e}")
-        
-        # Aplicar todas las transformaciones a todos los objetos
-        # For Rigify armatures: bake pose as rest pose, clear constraints,
-        # then apply full transforms (including scale) safely
-        print("🔧 Aplicando transformaciones a todos los objetos...")
-        try:
-            rigify_armatures = []
-            for obj in bpy.data.objects:
-                if obj.type == 'ARMATURE' and self._has_pose_constraints(obj):
-                    rigify_armatures.append(obj)
-                    continue
-            
-            # Bake pose and clear constraints on Rigify armatures first
-            for arm in rigify_armatures:
-                self._bake_pose_and_clear_constraints(arm)
-            
-            # Now apply full transforms to ALL objects (including former Rigify armatures)
-            bpy.ops.object.select_all(action='DESELECT')
-            for obj in bpy.data.objects:
-                obj.select_set(True)
-            
-            selected = [o for o in bpy.data.objects if o.select_get()]
-            if selected:
-                context.view_layer.objects.active = selected[-1]
-                bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-            
-            bpy.ops.object.select_all(action='DESELECT')
-            
-            if rigify_armatures:
-                print(f"✅ Transformaciones aplicadas ({len(rigify_armatures)} armature(s) Rigify con pose bakada)")
-            else:
-                print("✅ Transformaciones aplicadas exitosamente")
-        except Exception as e:
-            print(f"⚠️ Error al aplicar transformaciones: {e}")
-            
-        # Limpiar o preservar vertex colors según configuración
+            print(f"[WARN] Fallo al limpiar datos huérfanos: {e}")
+
+        self.apply_all_transforms_ultimate()
+
         try:
             from ..utils.vertex_colors import clean_vertex_colors_for_source
-            changed, msg = clean_vertex_colors_for_source(getattr(context.scene, 'universal_gta_settings', None))
-            if changed:
-                print(f"✅ Vertex colors limpiados: {msg}")
-            else:
-                print(f"ℹ️ Vertex colors: {msg}")
+            changed, msg = clean_vertex_colors_for_source(settings)
+            print(f"[{'OK' if changed else 'INFO'}] Vertex colors: {msg}")
         except Exception as e:
-            print(f"⚠️ No se pudo ejecutar limpieza de vertex colors: {e}")
+            print(f"[WARN] No se pudo ejecutar limpieza de vertex colors: {e}")
 
-        settings = context.scene.universal_gta_settings
-        
-        # Sort bone mappings by precedence (Twist -> Jingle -> Secondary -> Main)
+        # Twist -> Jingle -> Secondary -> Main
         try:
             from ..utils.bone_sorting import sort_bone_mappings_in_place
             sort_bone_mappings_in_place(settings)
         except Exception as e:
-            print(f"⚠️ Error al ordenar mappings de huesos: {e}")
-        
-        if not settings.source_armature or not settings.target_armature:
-            self.report({'ERROR'}, "Selecciona source y target armature")
-            return {'CANCELLED'}
+            print(f"[WARN] Error al ordenar mappings de huesos: {e}")
 
-        # --- AUTO POSE START ---
-        # Aplicar pose personalizada automáticamente al inicio
-        print("🧘 Aplicando Custom Pose Automática...")
+        print("Aplicando Custom Pose Automática...")
         try:
             bpy.ops.universalgta.apply_custom_pose()
-            print("✅ Custom Pose aplicada correctamemte.")
+            print("[OK] Custom Pose aplicada correctamente.")
         except Exception as e:
-            print(f"⚠️ No se pudo aplicar Custom Pose (Puede que no sea necesaria o falló): {e}")
-        # --- AUTO POSE END ---
-            
-        # --- MMD CLEANUP START ---
-        # Limpiar jerarquía MMD antes de validar o procesar nada
-        # (Desbloquear transforms, quitar Empty padre, borrar rigidbodies/joints)
+            print(f"[WARN] No se pudo aplicar Custom Pose: {e}")
+        self.ensure_object_mode(context)
+
+        # Unlock transforms, remove the MMD parent Empty and rigid bodies/joints
         self.source_armature = settings.source_armature
         self.clean_mmd_hierarchy()
-        # --- MMD CLEANUP END ---
-        
+
         try:
             print("=" * 70)
-            print("🚀 INICIANDO CONVERSIÓN GTA SA DEFINITIVA (FLUJO PROBADO)")
+            print("INICIANDO CONVERSIÓN GTA SA")
             print("=" * 70)
-            
-            # Inicializar datos del convertidor
+
             self.source_armature = settings.source_armature
             self.target_armature = settings.target_armature
             self.merged_mesh = None
             self.original_pose_data = {}
-            
+            self.finger_sources = {}
+
             if not self.validate_scene():
                 self.report({'ERROR'}, "Validación de escena falló")
                 return {'CANCELLED'}
-            
-            print("🔧 PASO 2: Aplicando transformaciones...")
+
+            print("[STEP 2] Aplicando transformaciones...")
             self.apply_all_transforms_ultimate()
-            
-            print("🧹 PASO 3: Limpiando texturas...")
+
+            print("[STEP 3] Limpiando texturas...")
             self.cleanup_texture_names()
 
-            print("🧹 PASO 3: Limpiando texturas...")
-            self.cleanup_texture_names()
-
-            # print("🎨 PASO 3.5: Rasterización PRE-conversión...")
-            # try:
-            #     from ..operators.texture_export import execute_pre_conversion_rasterization
-            #     rasterized_count, total_materials = execute_pre_conversion_rasterization()
-            #     print(f"✅ Rasterización completada: {rasterized_count}/{total_materials} materiales")
-            # except ImportError as ie:
-            #     print(f"⚠️ Módulo texture_export no disponible: {ie}")
-            # except Exception as e:
-            #     print(f"⚠️ Error en rasterización pre-conversión: {e}")
-            #     # No fallar la conversión por errores de rasterización
-            
-            print("⏭️ Paso 3.5 omitido (Movido a POST-UNION)")
-
-            # === CHECK 2: RASTERIZAR TEXTURAS (BAKE DIFUSO) ===
-            # NOTA: Este paso está DESACTIVADO porque el PASO 3.5 ya ejecuta
-            # execute_pre_conversion_rasterization() que hace todo el trabajo.
-            # Ejecutarlo dos veces causa errores de referencias inválidas.
-            # if bool(getattr(settings, 'rasterize_textures', False)):
-            #     print("🔥 PASO 4: RASTERIZAR TEXTURAS (Bake Difuso)...")
-            #     try:
-            #         # 1. Rasterizar colores sólidos (pre-pass)
-            #         print("  🧩 Sub-paso: Rasterizando colores sólidos...")
-            #         created_images = self.rasterize_solid_base_color_to_texture(size=256)
-            #         
-            #         # 2. Ejecutar Smart Baking (Lógica principal de bake)
-            #         print("  🔥 Sub-paso: Ejecutando Smart Baking...")
-            #         bpy.ops.universalgta.manual_smart_baking()
-            #         print("✅ Rasterización y Baking completados")
-            #     except Exception as e:
-            #         print(f"⚠️ Error en Rasterización/Bake: {e}")
-            # else:
-            #     print("⏭️ Paso 4 omitido (Rasterizar texturas desactivado)")
-            print("⏭️ Paso 4 omitido (Se ejecutará en Paso 8.5)")
-
-            # === CHECK 1: LIMPIAR MATERIALES (ESTRICTO) ===
-            # La limpieza debe ser DESPUES del Bake para no romper materiales complejos antes de tiempo.
-            print("⏭️ Paso 5 omitido (Movido tras Bake - Paso 8.6)")
-
-            print("💾 PASO 5: Guardando pose...")
+            print("[STEP 5] Guardando pose...")
             self.save_current_pose()
             
-            print("🗂️ PASO 6: Renombrando UV maps...")
+            print("[STEP 6] Renombrando UV maps...")
             self.rename_uv_maps_to_float2()
             
-            print("🎭 PASO 7: Aplicando pose a mesh...")
+            print("[STEP 7] Aplicando pose a mesh...")
             self.apply_saved_pose_to_mesh_ultimate()
             
-            print("🔗 PASO 8: Uniendo mallas...")
+            print("[STEP 8] Uniendo mallas...")
             self.merge_child_meshes_ultimate()
             
-            print("🎨 PASO 8.5: Rasterización 'Quirúrgica' (Separar -> Bake -> Unir)...")
-            try:
-                from ..operators.texture_export import execute_pre_conversion_rasterization
-                
-                # 1. Identificar objeto unido
-                united_obj = bpy.context.active_object
-                if not united_obj or united_obj.type != 'MESH':
-                    # Fallback si por alguna razón no hay objeto activo correcto
-                    print("⚠️ No se detectó objeto malla activo para separar. Buscando 'sackboy' o similar...")
-                    # Intento de recuperación simple, o continuar sin separar
-                
-                united_name = united_obj.name
-                
-                # 2. Separar por material
-                print(f"   ✂️ Separando '{united_name}' por materiales para bake limpio...")
-                bpy.ops.object.mode_set(mode='EDIT')
-                bpy.ops.mesh.select_all(action='SELECT')
-                bpy.ops.mesh.separate(type='MATERIAL')
-                bpy.ops.object.mode_set(mode='OBJECT')
-                
-                # Las partes quedan seleccionadas tras el separate
-                parts = [o for o in bpy.context.selected_objects if o.type == 'MESH']
-                print(f"   🧩 Sub-partes generadas: {len(parts)}")
-                
-                # 3. Ejecutar Rasterización (Ahora cada material tiene su propio objeto limpio)
-                rasterized_count, total_materials = execute_pre_conversion_rasterization()
-                print(f"✅ Rasterización completada: {rasterized_count}/{total_materials} materiales")
-                
-                # 4. Volver a unir
-                print(f"   🔗 Re-uniendo partes...")
-                # Deseleccionar todo primero
-                bpy.ops.object.select_all(action='DESELECT')
-                
-                # Seleccionar partes
-                for part in parts:
-                    if part.name in bpy.context.scene.objects: # Verificar validez
-                         part.select_set(True)
-                
-                # Activar uno para ser el principal (intentar preservar el que tenga el nombre original si existe, o el primero)
-                # Al separar, Blender suele nombrar "Obj", "Obj.001".
-                # El original puede haber cambiado de nombre o ser uno de ellos.
-                if parts:
-                    bpy.context.view_layer.objects.active = parts[0]
-                    bpy.ops.object.join()
-                    
-                    # Restaurar nombre original
-                    bpy.context.active_object.name = united_name
-                    print(f"   ✅ Malla re-unida: {united_name}")
+            if not self.merged_mesh:
+                self.report({'ERROR'}, "No se pudieron unir las mallas del personaje")
+                return {'CANCELLED'}
 
-            except Exception as e:
-                print(f"⚠️ Error en rasterización quirúrgica: {e}")
-                import traceback
-                traceback.print_exc()
-            
-            print("✨ PASO 8.6: Limpieza Final de Materiales...")
+            print("[STEP 8.5] Rasterización por material (Separar -> Bake -> Unir)...")
+            self.rasterize_per_material()
+
+            print("[STEP 8.6] Limpieza Final de Materiales...")
             mode = getattr(settings, 'material_process_mode', 'CLEAN')
             if mode != 'NONE':
                 self.perform_strict_material_cleanup()
 
-            print("🎭 PASO 9: Procesando shapekeys y modificadores...")
-            self.process_shapekeys_and_modifiers()
+            print("[STEP 9] Procesando shapekeys y modificadores...")
             self.process_shapekeys_and_modifiers()
             
-            print("⚖️ PASO 10: Transfiriendo pesos...")
+            print("[STEP 10] Transfiriendo pesos...")
             self.create_weight_mix_modifiers_ultimate(settings)
             
-            print("🔗 PASO 11: Creando constraints...")
-            constraints_count = self.create_copy_location_constraints_ultimate(settings)
+            print("[STEP 11] Creando constraints...")
+            self.create_copy_location_constraints_ultimate(settings)
             
-            print("⚡ PASO 12: Aplicando y bakeando pose...")
+            print("[STEP 12] Aplicando y bakeando pose...")
             self.apply_pose_and_cleanup_ultimate()
+
+            print("[STEP 12.1] Posicionando dedos entre medio y anular...")
+            self.position_finger_bones_from_mapping()
             
-            print("🦴 PASO 12.5: Corrección de columna (Spine Fix)...")
+            print("[STEP 12.5] Corrección de columna (Spine Fix)...")
             self.fix_spine_separation()
             
-            print("🦴 PASO 13: Limpiando vertex groups...")
+            print("[STEP 13] Limpiando vertex groups...")
             self.update_vertex_groups_ultimate(settings)
 
             if getattr(settings, 'proximity_weight_transfer', False):
-                print("⚗️ PASO 13.5: Proximity Weight Transfer (Experimental)...")
+                print("[STEP 13.5] Proximity Weight Transfer (Experimental)...")
                 self.proximity_weight_transfer(settings)
 
-            print("🔧 PASO 14: Configurando modificador...")
+            print("[STEP 14] Configurando modificador...")
             self.setup_armature_modifier_ultimate()
             
-            print("🧹 PASO 15: Limpieza Final de UV Maps...")
+            print("[STEP 15] Limpieza Final de UV Maps...")
             self.remove_extra_uv_maps()
             
-            print("📐 PASO 15: Aplicando transformaciones finales...")
+            print("[STEP 15.1] Aplicando transformaciones finales...")
             self.apply_final_transforms()
             
-            print("🧹 PASO 16: Limpiando escena...")
+            print("[STEP 16] Limpiando escena...")
             self.cleanup_scene_ultimate()
             
             print("=" * 70)
-            print("🎉 CONVERSIÓN GTA SA DEFINITIVA COMPLETADA")
+            print("CONVERSIÓN GTA SA COMPLETADA")
             print("=" * 70)
             
-            self.report({'INFO'}, "✅ Conversión GTA SA definitiva completada exitosamente")
+            self.report({'INFO'}, "Conversión GTA SA completada")
             # === LIMPIEZA FINAL (deduplicada) ===
-            print("🧹 Ejecutando limpieza final: eliminando objeto padre del target_armature...")
+            print("Ejecutando limpieza final: eliminando objeto padre del target_armature...")
             try:
                 from ..gta_conversion_utils import GTAConversionUtils
                 utils = GTAConversionUtils(debug=True)
@@ -366,16 +244,16 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
                 if target_armature:
                     cleanup_success = utils.auto_cleanup_post_conversion_with_parent(settings, target_armature)
                     if cleanup_success:
-                        print("✅ Limpieza final completada exitosamente")
+                        print("[OK] Limpieza final completada exitosamente")
                         self.report({'INFO'}, "Conversión completada y objeto padre eliminado")
                     else:
-                        print("ℹ️ No se requirió limpieza adicional")
+                        print("[INFO] No se requirió limpieza adicional")
                         self.report({'INFO'}, "Conversión completada")
                 else:
-                    print("⚠️ No se pudo acceder al target_armature para limpieza final")
+                    print("[WARN] No se pudo acceder al target_armature para limpieza final")
                     self.report({'WARNING'}, "Conversión completada pero no se pudo limpiar objeto padre")
             except Exception as e:
-                print(f"❌ Error en limpieza final: {e}")
+                print(f"[ERROR] Error en limpieza final: {e}")
                 self.report({'WARNING'}, f"Conversión completada con advertencias: {e}")
 
             try:
@@ -421,36 +299,36 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
                                     except Exception:
                                         pass
                             bpy.ops.object.mode_set(mode='OBJECT')
-                            print(f"✅ Root bone '{root_name}' movido a origen y longitud preservada.")
+                            print(f"[OK] Root bone '{root_name}' movido a origen y longitud preservada.")
                         except Exception as e:
-                            print(f"⚠️ Error moviendo root bone: {e}")
+                            print(f"[WARN] Error moviendo root bone: {e}")
                     else:
-                        print("ℹ️ No se encontró bone con property bone_id == 0 en target_armature")
+                        print("[INFO] No se encontró bone con property bone_id == 0 en target_armature")
             except Exception as e:
-                print(f"⚠️ Error en el proceso post-conversión para mover root bone: {e}")
+                print(f"[WARN] Error en el proceso post-conversión para mover root bone: {e}")
             
-            print("🎉 === CONVERSIÓN GTA SA FINALIZADA ===")
+            print("[OK] Post-proceso de la conversión finalizado")
 
             # === ELIMINAR OBJETO MALLA PADRE DEL TARGET ARMATURE SI SE LLAMA 'unnamed' O SIMILAR ===
             target_armature = settings.target_armature
             if target_armature and target_armature.parent:
                 parent_obj = target_armature.parent
                 if parent_obj.type == 'MESH' and parent_obj.name.startswith('unnamed'):
-                    print(f"🗑️ Eliminando objeto malla padre: {parent_obj.name}")
+                    print(f"Eliminando objeto malla padre: {parent_obj.name}")
                     bpy.data.objects.remove(parent_obj, do_unlink=True)
 
             # También eliminar cualquier objeto malla en la escena que se llame 'unnamed', 'unnamed.001', etc.
             for obj in list(bpy.data.objects):
                 if obj.type == 'MESH' and re.match(r'^unnamed(\.\d+)?$', obj.name):
-                    print(f"🗑️ Eliminando objeto malla: {obj.name}")
+                    print(f"Eliminando objeto malla: {obj.name}")
                     bpy.data.objects.remove(obj, do_unlink=True)
 
             # === PURGA DE HUÉRFANOS ===
             try:
                 bpy.ops.outliner.orphans_purge(do_local_ids=True, do_linked_ids=True, do_recursive=True)
-                print('🧹 Orphans purgados')
+                print('[OK] Datos huérfanos purgados')
             except Exception as e:
-                print(f'⚠️ Error al purgar huérfanos: {e}')
+                print(f'[WARN] Error al purgar huérfanos: {e}')
 
             # === Seleccionar el source armature y mover el hueso Root al origen ===
             source_armature = settings.source_armature
@@ -465,7 +343,7 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
                         root_bone = armature.edit_bones["Root"]
                         root_bone.head = (0, 0, 0)
                         root_bone.tail = (0.04, 0, 0)
-                        print("✅ Hueso 'Root' movido al origen.")
+                        print("[OK] Hueso 'Root' movido al origen.")
                     else:
                         print("No se encontró un hueso llamado 'Root' en el armature.")
                     bpy.ops.object.mode_set(mode='OBJECT')
@@ -473,7 +351,7 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
                     print(f"Error moviendo el hueso Root: {e}")
 
             # === AÑADIR MODIFICADOR ARMATURE A MESH ===
-            print("🔧 Añadiendo modificador 'GTASA_SKIN' a la malla 'Mesh'...")
+            print("Añadiendo modificador 'GTASA_SKIN' a la malla 'Mesh'...")
             try:
                 mesh_obj = bpy.data.objects.get("Mesh")
                 target_armature = settings.target_armature
@@ -483,20 +361,20 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
                     if "GTASA_SKIN" in mesh_obj.modifiers:
                         modifier = mesh_obj.modifiers["GTASA_SKIN"]
                         modifier.object = target_armature
-                        print(f"ℹ️ El modificador 'GTASA_SKIN' ya existía, se ha re-apuntado a '{target_armature.name}'.")
+                        print(f"[INFO] El modificador 'GTASA_SKIN' ya existía, se ha re-apuntado a '{target_armature.name}'.")
                     else:
                         modifier = mesh_obj.modifiers.new(name="GTASA_SKIN", type='ARMATURE')
                         modifier.object = target_armature
-                        print(f"✅ Modificador 'GTASA_SKIN' añadido a '{mesh_obj.name}' y apuntando a '{target_armature.name}'.")
+                        print(f"[OK] Modificador 'GTASA_SKIN' añadido a '{mesh_obj.name}' y apuntando a '{target_armature.name}'.")
                 
                 elif not mesh_obj:
-                    print("⚠️ No se encontró el objeto 'Mesh' para añadir el modificador.")
+                    print("[WARN] No se encontró el objeto 'Mesh' para añadir el modificador.")
                 
                 elif not target_armature:
-                    print("⚠️ No se encontró el 'target_armature' para el modificador.")
+                    print("[WARN] No se encontró el 'target_armature' para el modificador.")
 
             except Exception as e:
-                print(f"❌ Error al añadir el modificador de armature: {e}")
+                print(f"[ERROR] Error al añadir el modificador de armature: {e}")
 
             # === AJUSTE ADICIONAL DE MATERIALES EN LA MALLA 'Mesh' ===
             try:
@@ -522,16 +400,16 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
                                 pass
                             updated += 1
                         except Exception as e:
-                            print(f"⚠️ Error ajustando material {getattr(mat, 'name', str(mat))}: {e}")
+                            print(f"[WARN] Error ajustando material {getattr(mat, 'name', str(mat))}: {e}")
 
-                    print(f"✅ Ajustados {updated} materiales en la malla 'Mesh'.")
+                    print(f"[OK] Ajustados {updated} materiales en la malla 'Mesh'.")
                 else:
-                    print("ℹ️ No se encontró la malla 'Mesh' o no tiene materiales para ajustar.")
+                    print("[INFO] No se encontró la malla 'Mesh' o no tiene materiales para ajustar.")
             except Exception as e:
-                print(f"⚠️ Error al ajustar materiales de 'Mesh': {e}")
+                print(f"[WARN] Error al ajustar materiales de 'Mesh': {e}")
 
             # === CONFIGURAR SPECULAR = 0 EN TODOS LOS MATERIALES DE LA MALLA 'Mesh' ===
-            print("🔧 Configurando Specular = 0 en todos los materiales de la malla 'Mesh'...")
+            print("Configurando Specular = 0 en todos los materiales de la malla 'Mesh'...")
             try:
                 mesh_obj = bpy.data.objects.get("Mesh")
                 if mesh_obj and hasattr(mesh_obj, 'data') and getattr(mesh_obj.data, 'materials', None) is not None:
@@ -546,67 +424,157 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
                                         if 'Specular' in node.inputs:
                                             node.inputs['Specular'].default_value = 0.0
                                             specular_updated += 1
-                                            print(f"  ✅ Specular = 0 configurado en material '{mat.name}' (input 'Specular')")
+                                            print(f"  [OK] Specular = 0 configurado en material '{mat.name}' (input 'Specular')")
                                         elif 'Specular IOR Level' in node.inputs:
                                             node.inputs['Specular IOR Level'].default_value = 0.0
                                             specular_updated += 1
-                                            print(f"  ✅ Specular = 0 configurado en material '{mat.name}' (input 'Specular IOR Level')")
+                                            print(f"  [OK] Specular = 0 configurado en material '{mat.name}' (input 'Specular IOR Level')")
                                         break
                         except Exception as e:
-                            print(f"⚠️ Error configurando Specular en material {getattr(mat, 'name', str(mat))}: {e}")
+                            print(f"[WARN] Error configurando Specular en material {getattr(mat, 'name', str(mat))}: {e}")
 
                     if specular_updated > 0:
-                        print(f"✅ Specular = 0 configurado en {specular_updated} materiales de la malla 'Mesh'.")
+                        print(f"[OK] Specular = 0 configurado en {specular_updated} materiales de la malla 'Mesh'.")
                     else:
-                        print("ℹ️ No se encontraron nodos Principled BSDF para configurar Specular.")
+                        print("[INFO] No se encontraron nodos Principled BSDF para configurar Specular.")
                 else:
-                    print("ℹ️ No se encontró la malla 'Mesh' o no tiene materiales para configurar Specular.")
+                    print("[INFO] No se encontró la malla 'Mesh' o no tiene materiales para configurar Specular.")
             except Exception as e:
-                print(f"⚠️ Error al configurar Specular de materiales de 'Mesh': {e}")
+                print(f"[WARN] Error al configurar Specular de materiales de 'Mesh': {e}")
 
             return {'FINISHED'}
             
         except Exception as e:
             error_msg = f"Error en conversión definitiva: {str(e)}"
             self.report({'ERROR'}, error_msg)
-            print(f"❌ Error crítico: {e}")
+            print(f"[ERROR] Error crítico: {e}")
             
             # Cleanup de emergencia
             try:
                 bpy.ops.object.mode_set(mode='OBJECT')
                 bpy.ops.object.select_all(action='DESELECT')
-            except:
+            except Exception:
                 pass
             
             return {'CANCELLED'}
     
+    def validate_inputs(self, context, settings):
+        """Return a user-facing error message if the conversion cannot run safely, else None."""
+        if settings is None:
+            return "El addon no está inicializado en esta escena"
+
+        source, target = settings.source_armature, settings.target_armature
+        if not source or not target:
+            return "Selecciona el armature del personaje y el armature GTA SA (Root)"
+        if source.type != 'ARMATURE' or target.type != 'ARMATURE':
+            return "Source y target deben ser objetos de tipo Armature"
+        if source == target:
+            return "Source y target no pueden ser el mismo armature"
+
+        view_layer_objects = context.view_layer.objects
+        for label, armature in (("source", source), ("target", target)):
+            if armature.name not in view_layer_objects:
+                return f"El armature {label} '{armature.name}' no está en la view layer activa"
+            if armature.library or armature.data.library:
+                return f"El armature {label} '{armature.name}' está enlazado (linked); hazlo local primero"
+            if not armature.data.bones:
+                return f"El armature {label} '{armature.name}' no tiene huesos"
+
+        gta_bone_count = sum(1 for name in GTASABones.OFFICIAL_BONES if name in target.data.bones)
+        if gta_bone_count < len(GTASABones.OFFICIAL_BONES) // 2:
+            return f"'{target.name}' no parece un esqueleto GTA SA ({gta_bone_count} huesos GTA encontrados)"
+
+        if not any(m.enabled and m.source_bone and m.target_bone for m in settings.bone_mappings):
+            return "No hay mappings habilitados. Ejecuta '1. Smart Auto-Detect' primero"
+
+        if not self.get_child_meshes(source):
+            return f"'{source.name}' no tiene mallas asociadas (hijas o con modificador Armature)"
+        return None
+
+    @staticmethod
+    def ensure_object_mode(context):
+        if context.object and context.object.mode != 'OBJECT':
+            bpy.ops.object.mode_set(mode='OBJECT')
+
+    def make_conversion_objects_editable(self, settings):
+        """Unhide the objects involved so selection and mode switching cannot fail."""
+        objects = [settings.source_armature, settings.target_armature]
+        objects.extend(self.get_child_meshes(settings.source_armature))
+        for obj in objects:
+            obj.hide_set(False)
+            obj.hide_viewport = False
+            obj.hide_select = False
+
+    def rasterize_per_material(self) -> None:
+        """Split the merged mesh by material, bake each part and join it back into self.merged_mesh."""
+        from ..operators.texture_export import execute_pre_conversion_rasterization
+
+        merged_name = self.merged_mesh.name
+        try:
+            bpy.ops.object.select_all(action='DESELECT')
+            self.merged_mesh.select_set(True)
+            bpy.context.view_layer.objects.active = self.merged_mesh
+            bpy.ops.object.mode_set(mode='EDIT')
+            bpy.ops.mesh.select_all(action='SELECT')
+            bpy.ops.mesh.separate(type='MATERIAL')
+            bpy.ops.object.mode_set(mode='OBJECT')
+
+            parts = [o for o in bpy.context.selected_objects if o.type == 'MESH']
+            print(f"   Sub-partes generadas: {len(parts)}")
+
+            rasterized_count, total_materials = execute_pre_conversion_rasterization()
+            print(f"[OK] Rasterización completada: {rasterized_count}/{total_materials} materiales")
+        except Exception as e:
+            print(f"[WARN] Error en rasterización por material: {e}")
+            import traceback
+            traceback.print_exc()
+            self.ensure_object_mode(bpy.context)
+            parts = [o for o in bpy.context.view_layer.objects
+                     if o.type == 'MESH' and (o.name == merged_name or o.name.startswith(f"{merged_name}."))]
+
+        bpy.ops.object.select_all(action='DESELECT')
+        parts = [p for p in parts if p.name in bpy.context.view_layer.objects]
+        if not parts:
+            return
+        main_part = self.merged_mesh if self.merged_mesh in parts else parts[0]
+        for part in parts:
+            part.select_set(True)
+        bpy.context.view_layer.objects.active = main_part
+        if len(parts) > 1:
+            bpy.ops.object.join()
+        self.merged_mesh = bpy.context.view_layer.objects.active
+        self.merged_mesh.name = merged_name
+        print(f"   [OK] Malla re-unida: {merged_name}")
+
     def validate_scene(self) -> bool:
         """Validar que los objetos requeridos existan"""
-        print("🔍 Validando escena...")
+        print("Validando escena...")
         
         if not self.source_armature or self.source_armature.type != 'ARMATURE':
-            print(f"❌ Source armature no válido")
+            print(f"[ERROR] Source armature no válido")
             return False
             
         if not self.target_armature or self.target_armature.type != 'ARMATURE':
-            print(f"❌ Target armature no válido")
+            print(f"[ERROR] Target armature no válido")
             return False
             
-        print(f"✅ Source: {self.source_armature.name} ({len(self.source_armature.data.bones)} huesos)")
-        print(f"✅ Target: {self.target_armature.name} ({len(self.target_armature.data.bones)} huesos)")
+        print(f"[OK] Source: {self.source_armature.name} ({len(self.source_armature.data.bones)} huesos)")
+        print(f"[OK] Target: {self.target_armature.name} ({len(self.target_armature.data.bones)} huesos)")
         return True
     
     def apply_all_transforms_ultimate(self) -> bool:
         """Aplicar transformaciones a todos los objetos (Universal mejorado)"""
-        print("🔧 Aplicando transformaciones a todos los objetos...")
+        print("Aplicando transformaciones a todos los objetos...")
         
+        scene_objects = [obj for obj in bpy.context.view_layer.objects if not obj.library]
+
         # Bake pose and clear constraints on Rigify armatures first
-        for obj in bpy.data.objects:
+        for obj in scene_objects:
             if obj.type == 'ARMATURE' and self._has_pose_constraints(obj):
                 self._bake_pose_and_clear_constraints(obj)
         
         objects_to_transform = []
-        for obj in bpy.data.objects:
+        for obj in scene_objects:
             if obj.type in ['MESH', 'ARMATURE', 'EMPTY']:
                 has_transforms = (
                     any(abs(x) > 0.001 for x in obj.location) or
@@ -629,16 +597,16 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
                     properties=True
                 )
                 applied_count += 1
-                print(f"✅ Transformaciones aplicadas: {obj.name}")
+                print(f"[OK] Transformaciones aplicadas: {obj.name}")
             except Exception as e:
-                print(f"⚠️ Error aplicando transformaciones a {obj.name}: {e}")
+                print(f"[WARN] Error aplicando transformaciones a {obj.name}: {e}")
         
-        print(f"✅ {applied_count} objetos transformados")
+        print(f"[OK] {applied_count} objetos transformados")
         return True
     
     def cleanup_texture_names(self) -> bool:
         """Limpiar nombres de texturas (Mixamo)"""
-        print("🧹 Limpiando nombres de texturas...")
+        print("Limpiando nombres de texturas...")
         pattern = re.compile(r"\.[0-9]+$")
         renamed_count = 0
         
@@ -650,7 +618,7 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
                 image.name = new_name
                 renamed_count += 1
         
-        print(f"✅ {renamed_count} texturas renombradas")
+        print(f"[OK] {renamed_count} texturas renombradas")
         return True
     
     def perform_strict_material_cleanup(self) -> bool:
@@ -660,7 +628,7 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
         - Colores RVA (los preserva)
         - Tintes complejos (aborta limpieza)
         """
-        print("🧼 Iniciando Limpieza Estricta de Materiales (Segura)...")
+        print("Iniciando Limpieza Estricta de Materiales (Segura)...")
         try:
             from ..operators.texture_export import _simplify_to_nearest_image, _find_principled
             
@@ -678,129 +646,22 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
                         if _simplify_to_nearest_image(material, principled):
                             materials_processed += 1
                 except Exception as e:
-                    print(f"⚠️ Error limpiando material {material.name}: {e}")
+                    print(f"[WARN] Error limpiando material {material.name}: {e}")
                     
-            print(f"✅ Limpieza completada: {materials_processed} materiales modificados.")
+            print(f"[OK] Limpieza completada: {materials_processed} materiales modificados.")
             return True
             
         except ImportError:
-            print("❌ Error: No se pudo importar texture_export para limpieza.")
+            print("[ERROR] No se pudo importar texture_export para limpieza.")
             return False
         except Exception as e:
-            print(f"❌ Error fatal en limpieza de materiales: {e}")
+            print(f"[ERROR] Error fatal en limpieza de materiales: {e}")
             return False
 
 
-    def rasterize_solid_base_color_to_texture(self, size: int = 256) -> int:
-        """Crear texturas 256x256 para materiales con Base Color sólido sin textura.
-
-        Recorre materiales con nodos; si el Principled BSDF tiene `Base Color` sin enlaces
-        y con un color RGBA fijo, crea una `Image` 256x256 con ese color, agrega un
-        `ShaderNodeTexImage` y lo conecta a `Base Color`.
-        """
-        if size <= 0:
-            size = 256
-
-        created_images_count = 0
-
-        for material in bpy.data.materials:
-            try:
-                if not material or not material.use_nodes or not material.node_tree:
-                    continue
-
-                nodes = material.node_tree.nodes
-                links = material.node_tree.links
-
-                # Encontrar nodo Principled BSDF principal
-                principled = None
-                for node in nodes:
-                    if getattr(node, 'type', None) == 'BSDF_PRINCIPLED':
-                        principled = node
-                        break
-                if principled is None:
-                    continue
-
-                base_input = principled.inputs[0] if len(principled.inputs) > 0 else None
-                if base_input is None:
-                    continue
-
-                # Si ya hay textura conectada, saltar
-                if base_input.is_linked:
-                    continue
-
-                # Tomar color RGBA definido en el socket (default_value)
-                rgba = None
-                try:
-                    val = base_input.default_value
-                    # Esperamos una secuencia tipo (r, g, b, a)
-                    if val and len(val) >= 3:
-                        # Normalizar a 4 canales (asumir alpha 1.0 si no existe)
-                        r = float(val[0])
-                        g = float(val[1])
-                        b = float(val[2])
-                        a = float(val[3]) if len(val) > 3 else 1.0
-                        rgba = (max(0.0, min(1.0, r)),
-                                max(0.0, min(1.0, g)),
-                                max(0.0, min(1.0, b)),
-                                max(0.0, min(1.0, a)))
-                except Exception:
-                    rgba = None
-
-                if rgba is None:
-                    continue
-
-                # Crear imagen 256x256 con color generado usando sufijo _d
-                img_name = f"{material.name}_d"
-                # Evitar duplicados si ya existe una imagen con mismo nombre
-                image = bpy.data.images.get(img_name)
-                if image is None:
-                    try:
-                        image = bpy.data.images.new(
-                            name=img_name,
-                            width=size,
-                            height=size,
-                            alpha=True,
-                            float_buffer=False,
-                            generated_type='BLANK',
-                            generated_color=rgba
-                        )
-                        created_images_count += 1
-                    except TypeError:
-                        # Compatibilidad si generated_color no está disponible
-                        image = bpy.data.images.new(name=img_name, width=size, height=size, alpha=True, float_buffer=False)
-                        # Rellenar píxeles manualmente
-                        try:
-                            pixels = list(rgba) * (size * size)
-                            image.pixels = pixels
-                            created_images_count += 1
-                        except Exception:
-                            pass
-
-                if image is None:
-                    continue
-
-                # Crear nodo de textura de imagen y conectar a Base Color
-                tex_node = nodes.new('ShaderNodeTexImage')
-                tex_node.image = image
-                tex_node.label = "AutoRasterizedColor"
-                tex_node.name = "AutoRasterizedColor"
-                tex_node.interpolation = 'Closest'
-                # Ubicar cerca del Principled para orden visual
-                try:
-                    tex_node.location = (principled.location.x - 300, principled.location.y)
-                except Exception:
-                    pass
-
-                links.new(tex_node.outputs.get('Color'), base_input)
-
-            except Exception as e:
-                print(f"⚠️ Error procesando material '{getattr(material, 'name', 'Unknown')}': {e}")
-
-        return created_images_count
-    
     def save_current_pose(self) -> bool:
         """Guardar pose actual del source armature (Mixamo)"""
-        print("💾 Guardando pose actual...")
+        print("Guardando pose actual...")
         
         if not self.source_armature:
             return False
@@ -819,12 +680,12 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
             }
         
         bpy.ops.object.mode_set(mode='OBJECT')
-        print(f"✅ Pose guardada para {len(self.original_pose_data)} huesos")
+        print(f"[OK] Pose guardada para {len(self.original_pose_data)} huesos")
         return True
     
     def rename_uv_maps_to_float2(self) -> bool:
         """Renombrar UV maps a 'Float2' (Universal)"""
-        print("🗂️ Renombrando UV maps a 'Float2'...")
+        print("Renombrando UV maps a 'Float2'...")
         
         mesh_children = self.get_child_meshes(self.source_armature)
         renamed_count = 0
@@ -837,12 +698,12 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
                     uv_layer.name = "Float2"
                     renamed_count += 1
         
-        print(f"✅ {renamed_count} UV maps renombrados")
+        print(f"[OK] {renamed_count} UV maps renombrados")
         return True
     
     def apply_saved_pose_to_mesh_ultimate(self) -> bool:
         """Aplicar pose guardada a mesh (Mixamo adaptado)"""
-        print("🎭 Aplicando pose guardada a mesh...")
+        print("Aplicando pose guardada a mesh...")
         
         if not self.source_armature or not self.original_pose_data:
             return False
@@ -850,7 +711,7 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
         # Obtener mallas hijo
         mesh_children = self.get_child_meshes(self.source_armature)
         if not mesh_children:
-            print("⚠️ No hay mallas hijo para aplicar pose")
+            print("[WARN] No hay mallas hijo para aplicar pose")
             return False
         
         # Aplicar pose al armature
@@ -871,23 +732,23 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
                     bone.rotation_euler = pose_data['rotation_euler']
         
         bpy.ops.object.mode_set(mode='OBJECT')
-        print("✅ Pose aplicada al armature")
+        print("[OK] Pose aplicada al armature")
         return True
     
     def merge_child_meshes_ultimate(self) -> bool:
         """Unir mallas hijo del source armature (Mixamo adaptado)"""
-        print("🔗 Uniendo mallas hijo del source armature...")
+        print("Uniendo mallas hijo del source armature...")
         
         child_meshes = self.get_child_meshes(self.source_armature)
         if not child_meshes:
-            print("⚠️ No hay mallas hijo para unir")
+            print("[WARN] No hay mallas hijo para unir")
             return False
         
         settings = bpy.context.scene.universal_gta_settings
         mantener_shapekeys = getattr(settings, 'mantener_shapekeys', False)
         
         if mantener_shapekeys:
-            print("🎭 Modo 'Mantener Shapekeys' activado - aplicando SKkeeper a mallas individuales...")
+            print("Modo 'Mantener Shapekeys' activado - aplicando SKkeeper a mallas individuales...")
             from ..gta_conversion_utils import GTAConversionUtils
             utils = GTAConversionUtils(debug=True)
             
@@ -895,26 +756,26 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
             for mesh in child_meshes:
                 mesh_name = mesh.name
                 if mesh.data.shape_keys and len(mesh.data.shape_keys.key_blocks) > 0:
-                    print(f"  🔹 Procesando shapekeys en '{mesh_name}' ({len(mesh.data.shape_keys.key_blocks)} shapekeys)...")
+                    print(f"  Procesando shapekeys en '{mesh_name}' ({len(mesh.data.shape_keys.key_blocks)} shapekeys)...")
                     success = utils.apply_modifiers_keep_shapekeys(mesh)
                     if not success:
-                        print(f"  ⚠️ Error procesando shapekeys en '{mesh_name}', continuando...")
+                        print(f"  [WARN] Error procesando shapekeys en '{mesh_name}', continuando...")
                 else:
                     if mesh.modifiers:
-                        print(f"  ⚙️ Aplicando modificadores en '{mesh_name}' (sin shapekeys)...")
+                        print(f"  Aplicando modificadores en '{mesh_name}' (sin shapekeys)...")
                         bpy.ops.object.select_all(action='DESELECT')
                         mesh.select_set(True)
                         bpy.context.view_layer.objects.active = mesh
-                        for modifier in list(mesh.modifiers):
+                        for modifier_name in [m.name for m in mesh.modifiers]:
                             try:
-                                bpy.ops.object.modifier_apply(modifier=modifier.name)
+                                bpy.ops.object.modifier_apply(modifier=modifier_name)
                             except Exception as e:
-                                print(f"    ⚠️ Error aplicando modificador {modifier.name}: {e}")
+                                print(f"    [WARN] No se pudo aplicar el modificador '{modifier_name}': {e}")
                 
                 if mesh_name in bpy.data.objects:
                     updated_meshes.append(bpy.data.objects[mesh_name])
                 else:
-                    print(f"  ⚠️ Objeto '{mesh_name}' ya no existe después del procesamiento, omitiendo...")
+                    print(f"  [WARN] Objeto '{mesh_name}' ya no existe después del procesamiento, omitiendo...")
             
             child_meshes = updated_meshes
         
@@ -927,10 +788,10 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
                 print(f"  Seleccionada: {mesh.name}")
                 valid_meshes.append(mesh)
             except ReferenceError:
-                print(f"  ⚠️ Referencia inválida omitida durante selección")
+                print(f"  [WARN] Referencia inválida omitida durante selección")
         
         if not valid_meshes:
-            print("❌ No hay mallas válidas para unir")
+            print("[ERROR] No hay mallas válidas para unir")
             return False
         
         # Establecer objeto activo y unir
@@ -944,19 +805,19 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
         
         # START FIX: Make single user to avoid modifiers error
         if merged_obj.data.users > 1:
-            print(f"⚠️ La malla es multi-user ({merged_obj.data.users}). Haciendo única...")
+            print(f"[WARN] La malla es multi-user ({merged_obj.data.users}). Haciendo única...")
             merged_obj.data = merged_obj.data.copy()
             merged_obj.data.name = "Mesh"
         # END FIX
         
         self.merged_mesh = merged_obj
         
-        print(f"✅ {len(child_meshes)} mallas unidas en 'Mesh'")
+        print(f"[OK] {len(child_meshes)} mallas unidas en 'Mesh'")
         return True
     
     def process_shapekeys_and_modifiers(self) -> bool:
         """Procesar shapekeys y aplicar modificadores (Universal)"""
-        print("🎭 Procesando shapekeys y modificadores...")
+        print("Procesando shapekeys y modificadores...")
         
         if not self.merged_mesh:
             return False
@@ -968,15 +829,15 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
         # This prevents "multi-user" errors when applying modifiers
         try:
              bpy.ops.object.make_single_user(type='SELECTED_OBJECTS', object=True, obdata=True)
-             print("✅ Objeto forzado a ser usuario único (make_single_user operator)")
+             print("[OK] Objeto forzado a ser usuario único (make_single_user operator)")
         except Exception:
              # Fallback: manual copy if operator fails
              try:
-                 print("⚠️ Fallback: Copiando data manualmente para single user...")
+                 print("[WARN] Fallback: Copiando data manualmente para single user...")
                  self.merged_mesh.data = self.merged_mesh.data.copy()
                  self.merged_mesh.data.name = "Mesh"
              except Exception as e:
-                 print(f"⚠️ Error al forzar single user: {e}")
+                 print(f"[WARN] Error al forzar single user: {e}")
         # ---------------------------------
         
         # Aplicar shapekeys
@@ -984,26 +845,26 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
         mantener_shapekeys = getattr(settings, 'mantener_shapekeys', False)
         
         if mantener_shapekeys and self.merged_mesh.data.shape_keys:
-            print("🎭 Mantener Shapekeys activado - preservando shapekeys en malla unida")
+            print("Mantener Shapekeys activado - preservando shapekeys en malla unida")
         elif self.merged_mesh.data.shape_keys:
             try:
                 bpy.ops.object.shape_key_remove(all=True, apply_mix=True)
-                print("✅ Shapekeys aplicados y removidos")
+                print("[OK] Shapekeys aplicados y removidos")
             except Exception as e:
-                print(f"⚠️ Error aplicando shapekeys: {e}")
+                print(f"[WARN] Error aplicando shapekeys: {e}")
         
         # Aplicar modificadores armature
         modifiers_applied = 0
-        for modifier in list(self.merged_mesh.modifiers):
-            if modifier.type == 'ARMATURE':
-                try:
-                    bpy.ops.object.modifier_apply(modifier=modifier.name)
-                    modifiers_applied += 1
-                    print(f"✅ Modificador aplicado: {modifier.name}")
-                except Exception as e:
-                    print(f"⚠️ Error aplicando modificador: {e}")
+        armature_modifier_names = [m.name for m in self.merged_mesh.modifiers if m.type == 'ARMATURE']
+        for modifier_name in armature_modifier_names:
+            try:
+                bpy.ops.object.modifier_apply(modifier=modifier_name)
+                modifiers_applied += 1
+                print(f"[OK] Modificador aplicado: {modifier_name}")
+            except Exception as e:
+                print(f"[WARN] No se pudo aplicar el modificador '{modifier_name}': {e}")
         
-        print(f"✅ {modifiers_applied} modificadores aplicados")
+        print(f"[OK] {modifiers_applied} modificadores aplicados")
         return True
     
     def create_weight_mix_modifiers_ultimate(self, settings) -> bool:
@@ -1011,7 +872,7 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
         
         Cuando múltiples huesos source mapean al mismo target, sus pesos se suman.
         """
-        print("⚖️ Transfiriendo pesos de vertex groups...")
+        print("Transfiriendo pesos de vertex groups...")
         
         if not self.merged_mesh:
             return False
@@ -1049,8 +910,8 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
         
         print(f"  [DEBUG] Mappings habilitados ({len(enabled_mappings)}):")
         for src, tgt in enabled_mappings[:15]:  # Mostrar primeros 15
-            vg_exists = "✓" if src in available_vgs else "✗"
-            print(f"    {vg_exists} {src} -> {tgt}")
+            vg_exists = "found" if src in available_vgs else "missing"
+            print(f"    [{vg_exists}] {src} -> {tgt}")
         if len(enabled_mappings) > 15:
             print(f"    ... y {len(enabled_mappings) - 15} más")
         
@@ -1070,7 +931,7 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
                 if not source_vg:
                     skipped_count += 1
                     if skipped_count <= 5:  # Mostrar solo primeros 5
-                        errors.append(f"  ⚠️ No existe vertex group: {source_bone} (target: {target_bone})")
+                        errors.append(f"  [WARN] No existe vertex group: {source_bone} (target: {target_bone})")
                     continue
                 
                 # Transferir pesos: sumar al target y eliminar source
@@ -1078,15 +939,15 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
                     self._transfer_vertex_group_weights(source_vg, target_vg)
                     processed_count += 1
                 except Exception as e:
-                    errors.append(f"  ⚠️ Error transferiendo {source_bone}: {e}")
+                    errors.append(f"  [WARN] Error transferiendo {source_bone}: {e}")
         
         if errors:
             for err in errors:
                 print(err)
         if skipped_count > 5:
-            print(f"  ⚠️ ... y {skipped_count - 5} vertex groups más no encontrados")
+            print(f"  [WARN] ... y {skipped_count - 5} vertex groups más no encontrados")
         
-        print(f"✅ {processed_count} transferidos, {skipped_count} omitidos (no existían)")
+        print(f"[OK] {processed_count} transferidos, {skipped_count} omitidos (no existían)")
         return True
     
     def _transfer_vertex_group_weights(self, source_vg, target_vg):
@@ -1133,7 +994,7 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
     
     def create_copy_location_constraints_ultimate(self, settings) -> int:
         """Crear constraints COPY_LOCATION (Universal)"""
-        print("🔗 Creando constraints COPY_LOCATION...")
+        print("Creando constraints COPY_LOCATION...")
         
         bpy.context.view_layer.objects.active = self.target_armature
         bpy.ops.object.mode_set(mode='POSE')
@@ -1141,10 +1002,11 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
         constraints_added = 0
         skipped_consolidated = 0
         
-        # Cache bone collections once (avoids 300+ getattr lookups per iteration)
         source_bones = self.source_armature.data.bones
         target_bones = self.target_armature.data.bones
         target_pose_bones = self.target_armature.pose.bones
+
+        self.finger_sources = collect_finger_sources(settings.bone_mappings, source_bones)
 
         for mapping in settings.bone_mappings:
             if not mapping.enabled or not mapping.source_bone or not mapping.target_bone:
@@ -1157,6 +1019,10 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
 
             source_bone = mapping.source_bone
             target_bone = mapping.target_bone
+
+            # Placed later from the middle/ring midpoint
+            if target_bone in self.finger_sources:
+                continue
 
             # Si jaw_movement está desactivado, omitir constraint para el hueso Jaw
             # (sus pesos ya fueron fusionados con Head en create_weight_mix_modifiers_ultimate)
@@ -1183,19 +1049,19 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
             constraints_added += 1
         
         bpy.ops.object.mode_set(mode='OBJECT')
-        print(f"✅ {constraints_added} constraints creados (solo mapeos base)")
+        print(f"[OK] {constraints_added} constraints creados (solo mapeos base)")
         print(f"   {skipped_consolidated} mapeos consolidados omitidos (solo pesos)")
         return constraints_added
     
     def apply_pose_and_cleanup_ultimate(self) -> bool:
         """Aplicar pose y limpiar constraints (Mixamo + Universal)"""
-        print("⚡ Aplicando pose y limpiando constraints...")
+        print("Aplicando pose y limpiando constraints...")
         
         bpy.context.view_layer.objects.active = self.target_armature
         bpy.ops.object.mode_set(mode='POSE')
         
-        # Aplicar pose
         bpy.ops.pose.armature_apply(selected=False)
+        reset_base_rolls(self.target_armature)
         
         # Limpiar constraints de forma segura
         constraints_removed = 0
@@ -1208,7 +1074,7 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
                         hasattr(constraint, 'target') and 
                         constraint.target == self.source_armature):
                         constraints_to_remove.append(constraint)
-                except:
+                except Exception:
                     # Constraint corrupto, marcarlo para remoción
                     constraints_to_remove.append(constraint)
             
@@ -1216,14 +1082,37 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
                 try:
                     bone.constraints.remove(constraint)
                     constraints_removed += 1
-                except:
+                except Exception:
                     pass
         
         bpy.ops.object.mode_set(mode='OBJECT')
         self.target_armature.show_in_front = True
         
-        print(f"✅ Pose aplicada, {constraints_removed} constraints removidos")
+        print(f"[OK] Pose aplicada, {constraints_removed} constraints removidos")
         return True
+
+    def position_finger_bones_from_mapping(self) -> int:
+        """Place GTA Finger/Finger01 between the mapped source middle and ring fingers."""
+        finger_sources = getattr(self, 'finger_sources', None)
+        if not finger_sources:
+            print("[INFO] Sin dedos medio/anular en el mapping; se mantiene la posición por constraints")
+            return 0
+
+        anchors = compute_finger_anchors(self.source_armature, finger_sources)
+        if not anchors:
+            return 0
+
+        bpy.context.view_layer.objects.active = self.target_armature
+        bpy.ops.object.mode_set(mode='EDIT')
+        try:
+            placed = place_finger_bones(self.target_armature, anchors)
+        finally:
+            bpy.ops.object.mode_set(mode='OBJECT')
+
+        for target, kinds in finger_sources.items():
+            print(f"  '{target.strip()}' ← punto medio de {', '.join(kinds.values())}")
+        print(f"[OK] {placed} huesos de dedos posicionados entre medio y anular")
+        return placed
     
     def proximity_weight_transfer(self, settings) -> int:
         """Assign weights to unrigged vertices using mesh-topology flood-fill and
@@ -1271,11 +1160,11 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
 
         unrigged: set = {i for i in range(num_verts) if not vert_weights[i]}
 
-        print(f"⚗️ Proximity: {len(unrigged)} vértices sin peso GTA SA "
+        print(f"Proximity: {len(unrigged)} vértices sin peso GTA SA "
               f"de {num_verts} totales ({len(gta_vg_map)} VGs GTA activos)")
 
         if not unrigged:
-            print("⚗️ Proximity: nada que asignar, todos los vértices ya tienen peso")
+            print("Proximity: nada que asignar, todos los vértices ya tienen peso")
             return 0
 
         total_assigned = 0
@@ -1364,7 +1253,7 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
 
                 unrigged.clear()
 
-        print(f"⚗️ Proximity diffuse: {total_assigned} vértices sin peso asignados")
+        print(f"Proximity diffuse: {total_assigned} vértices sin peso asignados")
         return total_assigned
 
     def update_vertex_groups_ultimate(self, settings) -> bool:
@@ -1374,7 +1263,7 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
         se fusionan los pesos en el mismo vertex group del target en lugar de dejar
         que Blender genere nombres duplicados con sufijo .001 que luego se borrarían.
         """
-        print("🦴 Actualizando vertex groups...")
+        print("Actualizando vertex groups...")
 
         mesh = self.merged_mesh
         if not mesh:
@@ -1397,7 +1286,7 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
             mapping_table[mapping.source_bone] = effective_target
 
         if not mapping_table:
-            print("⚠️  Sin mappings válidos, omitiendo actualización de vertex groups")
+            print("[WARN] Sin mappings válidos, omitiendo actualización de vertex groups")
             return True
 
         # 2) Determinar qué source vgs se fusionan a un target ya ocupado (o reusado).
@@ -1473,13 +1362,13 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
             vertex_groups.remove(vg)
         removed_count = len(to_remove)
 
-        print(f"✅ vertex groups: {renamed_count} renombrados, "
+        print(f"[OK] vertex groups: {renamed_count} renombrados, "
               f"{merged_count} fusionados, {removed_count} removidos")
         return True
     
     def setup_armature_modifier_ultimate(self) -> bool:
         """Configurar modificador armature (Mixamo)"""
-        print("🔧 Configurando modificador armature...")
+        print("Configurando modificador armature...")
         
         if not self.merged_mesh or not self.target_armature:
             return False
@@ -1492,12 +1381,12 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
         arm_mod = self.merged_mesh.modifiers.new(name="Armature", type='ARMATURE')
         arm_mod.object = self.target_armature
         
-        print("✅ Modificador armature configurado")
+        print("[OK] Modificador armature configurado")
         return True
     
     def apply_final_transforms(self) -> bool:
         """Aplicar transformaciones finales (Mixamo)"""
-        print("📐 Aplicando transformaciones finales...")
+        print("Aplicando transformaciones finales...")
         
         if not self.merged_mesh or not self.target_armature:
             return False
@@ -1517,30 +1406,30 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
         bpy.context.view_layer.objects.active = self.merged_mesh
         bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
         
-        print("✅ Transformaciones finales aplicadas")
+        print("[OK] Transformaciones finales aplicadas")
         return True
     
     def cleanup_scene_ultimate(self) -> bool:
         """Limpiar escena (Mixamo adaptado)"""
-        print("🧹 Limpiando escena...")
+        print("Limpiando escena...")
         
         # Establecer jerarquía final: Mesh(padre) -> Target(hijo)
         if self.merged_mesh and self.target_armature:
             self.target_armature.parent = self.merged_mesh
             self.target_armature.hide_set(False)
             self.target_armature.hide_viewport = False
-            print("✅ Jerarquía establecida: Mesh -> Target")
+            print("[OK] Jerarquía establecida: Mesh -> Target")
         
         # Remover source armature
         if self.source_armature:
             try:
                 bpy.data.objects.remove(self.source_armature, do_unlink=True)
-                print(f"✅ Source armature removido")
-            except:
-                print("⚠️ Error removiendo source armature")
+                print(f"[OK] Source armature removido")
+            except Exception:
+                print("[WARN] Error removiendo source armature")
         
         # --- NEW: Delete all collections but keep content (HYPER AGGRESSIVE) ---
-        print("🧹 Aplanando jerarquía (MÉTODO DEFINITIVO)...")
+        print("Aplanando jerarquía (MÉTODO DEFINITIVO)...")
         try:
             master_col = bpy.context.scene.collection
             
@@ -1550,9 +1439,9 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
                 if obj and obj.name not in master_col.objects:
                     try:
                         master_col.objects.link(obj)
-                        print(f"  ✅ {obj.name} movido a Master Collection")
+                        print(f"  [OK] {obj.name} movido a Master Collection")
                     except Exception as e:
-                        print(f"  ⚠️ Error moviendo {obj.name}: {e}")
+                        print(f"  [WARN] Error moviendo {obj.name}: {e}")
             
             # 2. Desvincular objetos de TODAS las otras colecciones
             # Iteramos sobre todos los objetos de la escena para asegurar limpieza total
@@ -1575,7 +1464,7 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
                 try:
                     master_col.children.unlink(child_col)
                 except Exception as e:
-                     print(f"  ⚠️ Error desvinculando colección {child_col.name}: {e}")
+                     print(f"  [WARN] Error desvinculando colección {child_col.name}: {e}")
 
             # 4. Eliminar todas las colecciones de la base de datos
             # Ahora que están desvinculadas y vacías, no deberían resistirse
@@ -1583,33 +1472,33 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
                 if col != master_col:
                     try:
                         bpy.data.collections.remove(col, do_unlink=True)
-                        print(f"  🗑️ Colección purgada: {col.name}")
+                        print(f"  Colección purgada: {col.name}")
                     except Exception as e:
-                        print(f"  ⚠️ No se pudo purgar {col.name}: {e}")
+                        print(f"  [WARN] No se pudo purgar {col.name}: {e}")
             
-            print("✅ Jerarquía completamente aplanada.")
+            print("[OK] Jerarquía completamente aplanada.")
                     
         except Exception as e:
-            print(f"⚠️ Error fatal gestionando colecciones: {e}")
+            print(f"[WARN] Error fatal gestionando colecciones: {e}")
         # ----------------------------------------------------
 
         # Limpiar selecciones
         bpy.ops.object.select_all(action='DESELECT')
         bpy.context.view_layer.objects.active = None
         
-        print("✅ Escena limpiada")
+        print("[OK] Escena limpiada")
         return True
     
     
     def clean_mmd_hierarchy(self) -> bool:
         """Limpiar jerarquía MMD: Desbloquear transforms, eliminar Empty padre y basura (rigidbodies/joints)"""
-        print("🧹 Limpiando jerarquía MMD...")
+        print("Limpiando jerarquía MMD...")
         
         if not self.source_armature:
             return False
             
         # 1. Desbloquear transformaciones del Armature
-        print(f"🔓 Desbloqueando transformaciones de '{self.source_armature.name}'...")
+        print(f"Desbloqueando transformaciones de '{self.source_armature.name}'...")
         self.source_armature.lock_location = (False, False, False)
         self.source_armature.lock_rotation = (False, False, False)
         self.source_armature.lock_scale = (False, False, False)
@@ -1617,7 +1506,7 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
         # 2. Manejar el Empty padre
         parent = self.source_armature.parent
         if parent and parent.type == 'EMPTY':
-            print(f"🗑️ Empty padre detectado: '{parent.name}'. Separando armature...")
+            print(f"Empty padre detectado: '{parent.name}'. Separando armature...")
             
             # Guardamos referencia a objetos "basura" (hermanos del armature bajo el empty)
             trash_objects = []
@@ -1637,7 +1526,7 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
             bpy.context.view_layer.objects.active = self.source_armature
             
             # Eliminar la basura
-            print(f"🗑️ Eliminando Empty '{parent.name}' y objetos hermanos ({len(trash_objects)})...")
+            print(f"Eliminando Empty '{parent.name}' y objetos hermanos ({len(trash_objects)})...")
             
             # Función auxiliar para borrar recursivamente
             def delete_object_recursive(obj):
@@ -1646,7 +1535,7 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
                     delete_object_recursive(child)
                 try:
                     bpy.data.objects.remove(obj, do_unlink=True)
-                except:
+                except Exception:
                     pass
 
             for trash in trash_objects:
@@ -1655,19 +1544,19 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
             # Eliminar el Empty padre
             try:
                 bpy.data.objects.remove(parent, do_unlink=True)
-                print(f"✅ Empty padre eliminado")
+                print(f"[OK] Empty padre eliminado")
             except Exception as e:
-                print(f"⚠️ No se pudo eliminar el Empty padre: {e}")
+                print(f"[WARN] No se pudo eliminar el Empty padre: {e}")
                 
-            print("✅ Jerarquía MMD limpiada. Armature aislado y desbloqueado.")
+            print("[OK] Jerarquía MMD limpiada. Armature aislado y desbloqueado.")
         else:
-            print("ℹ️ No se detectó jerarquía MMD estándar (Empty padre). Solo se desbloquearon transforms.")
+            print("[INFO] No se detectó jerarquía MMD estándar (Empty padre). Solo se desbloquearon transforms.")
             
         return True
 
     def fix_spine_separation(self) -> bool:
         """Corregir separación excesiva entre Spine y Spine1 después de aplicar pose"""
-        print("🦴 Corrigiendo separación de columna (Spine Fix)...")
+        print("Corrigiendo separación de columna (Spine Fix)...")
         
         if not self.target_armature:
             return False
@@ -1693,7 +1582,7 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
             limit = 0.15
             
             if dist > limit:
-                print(f"  ⚠️ Separación excesiva detectada. Re-alineando Spine1 verticalmente...")
+                print(f"  [WARN] Separación excesiva detectada. Re-alineando Spine1 verticalmente...")
                 
                 # NUEVA LÓGICA: Centrar "Arriba" (Vertical Stacking)
                 # En lugar de ir al tail (que puede estar al frente), alineamos X/Y con el head del Spine
@@ -1723,17 +1612,21 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
                 spine1.head += move_vec
                 spine1.tail += move_vec
                 
-                print("  ✅ Columna re-alineada verticalmente (Centrada arriba).")
+                print("  [OK] Columna re-alineada verticalmente (Centrada arriba).")
             else:
-                print("  ✅ Distancia correcta. No se requiere corrección.")
+                print("  [OK] Distancia correcta. No se requiere corrección.")
                 
         bpy.ops.object.mode_set(mode='OBJECT')
         return True
 
-    def get_child_meshes(self, parent_obj) -> List:
-        """Obtener mallas hijo de un objeto (Mixamo)"""
-        return [child for child in bpy.data.objects 
-                if child.parent == parent_obj and child.type == 'MESH']
+    def get_child_meshes(self, armature_obj) -> List:
+        """Meshes parented to the armature or deformed by it through an Armature modifier."""
+        def is_bound(obj):
+            return obj.parent == armature_obj or any(
+                mod.type == 'ARMATURE' and mod.object == armature_obj for mod in obj.modifiers)
+
+        return [obj for obj in bpy.context.view_layer.objects
+                if obj.type == 'MESH' and is_bound(obj)]
 
 
 # Smart Auto Detect REAL
@@ -1867,7 +1760,7 @@ class UNIVERSALGTA_OT_smart_auto_detect(Operator):
     def execute(self, context):
         """Smart Auto Detect: compara los huesos del armature con los mappings predefinidos y carga el más similar (>70%) o el vacío"""
         import os, json
-        print("🔍 [SMART_DETECT] Iniciando detección inteligente por similitud de huesos...")
+        print("[SMART_DETECT] Iniciando detección inteligente por similitud de huesos...")
         settings = context.scene.universal_gta_settings
         total_detected = 0
         try:
@@ -1893,7 +1786,7 @@ class UNIVERSALGTA_OT_smart_auto_detect(Operator):
                     best = max(candidates, key=lambda x: x[1])[0]
                     settings.target_armature = best
                     total_detected += 1
-                    print(f"🎯 Target (GTA) detectado: {best.name}")
+                    print(f"Target (GTA) detectado: {best.name}")
 
             if not settings.source_armature:
                 source_candidates = [obj for obj in all_armatures if obj != settings.target_armature]
@@ -1901,7 +1794,7 @@ class UNIVERSALGTA_OT_smart_auto_detect(Operator):
                     best = max(source_candidates, key=lambda obj: len(obj.data.bones))
                     settings.source_armature = best
                     total_detected += 1
-                    print(f"🎯 Source detectado: {best.name} ({len(best.data.bones)} bones)")
+                    print(f"Source detectado: {best.name} ({len(best.data.bones)} bones)")
 
             # Obtener nombres de huesos del armature source MEJORADO
             if not settings.source_armature:
@@ -2075,15 +1968,15 @@ class UNIVERSALGTA_OT_smart_auto_detect(Operator):
                         from ..utils.bone_sorting import sort_bone_mappings_in_place
                         sort_bone_mappings_in_place(settings)
                     except Exception as e:
-                        print(f"⚠️ Error al ordenar mappings de huesos: {e}")
+                        print(f"[WARN] Error al ordenar mappings de huesos: {e}")
                     
                     if result.is_humanoid:
                         self.report({'INFO'},
-                            f"✅ Smart Detect: {enabled} bones heuristic + {consolidate_count} consolidated "
+                            f"Smart Detect: {enabled} bones heuristic + {consolidate_count} consolidated "
                             f"({result.humanoid_confidence:.0%} confidence)")
                     else:
                         self.report({'WARNING'},
-                            f"⚠️ Rig may not be humanoid ({result.humanoid_confidence:.0%}). "
+                            f"Rig may not be humanoid ({result.humanoid_confidence:.0%}). "
                             f"Mapped {enabled} + {consolidate_count} consolidated — review manually.")
                     return {'FINISHED'}
 
@@ -2105,7 +1998,7 @@ class UNIVERSALGTA_OT_smart_auto_detect(Operator):
 
                     total_detected += bone_index
                     self.report({'INFO'},
-                        f"✅ Smart Auto Detect: {bone_index} bones listed for manual mapping")
+                        f"Smart Auto Detect: {bone_index} bones listed for manual mapping")
                     return {'FINISHED'}
 
             # ================================================================
@@ -2136,7 +2029,7 @@ class UNIVERSALGTA_OT_smart_auto_detect(Operator):
                             print(f"[SMART_DETECT] {corrected_count} source_bones corregidos al case real del armature")
                         
                         loaded = True
-                        print(f"✅ Mapping cargado desde {mapping_file} con {len(data['mappings'])} elementos")
+                        print(f"[OK] Mapping cargado desde {mapping_file} con {len(data['mappings'])} elementos")
                         total_detected += len(data['mappings'])
                     else:
                         print(f"[SMART_DETECT] El archivo {mapping_file} no contiene 'mappings'.")
@@ -2166,15 +2059,15 @@ class UNIVERSALGTA_OT_smart_auto_detect(Operator):
                     from ..utils.bone_sorting import sort_bone_mappings_in_place
                     sort_bone_mappings_in_place(settings)
                 except Exception as e:
-                    print(f"⚠️ Error al ordenar mappings de huesos: {e}")
+                    print(f"[WARN] Error al ordenar mappings de huesos: {e}")
                 
                 readable_type = display_names.get(best_type, best_type or 'empty')
                 self.report({'INFO'},
-                    f"✅ Smart Auto Detect: {total_detected} from preset '{readable_type}' + {consolidate_count} consolidated")
+                    f"Smart Auto Detect: {total_detected} from preset '{readable_type}' + {consolidate_count} consolidated")
                 print(f"[SMART_DETECT] Pipeline complete. Total: {len(settings.bone_mappings)}")
                 return {'FINISHED'}
             else:
-                self.report({'WARNING'}, "⚠️ No se pudieron detectar elementos ni cargar mapping")
+                self.report({'WARNING'}, "No se pudieron detectar elementos ni cargar mapping")
                 print(f"[SMART_DETECT] No se pudo cargar ningún mapping.")
                 return {'FINISHED'}
         except Exception as e:

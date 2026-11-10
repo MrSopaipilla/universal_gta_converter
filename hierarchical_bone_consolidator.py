@@ -266,7 +266,7 @@ class HierarchicalIntelligentConsolidator:
         Ejecutar consolidación PURAMENTE JERÁRQUICA
         """
         print("\n" + "="*60)
-        print("🔄 CONSOLIDACIÓN JERÁRQUICA v2.0 (Hierarchy-Based)")
+        print("CONSOLIDACIÓN JERÁRQUICA v2.0 (Hierarchy-Based)")
         print("="*60)
         
         # Inicializar con mappings base
@@ -587,19 +587,19 @@ class HierarchicalIntelligentConsolidator:
     
     def _print_statistics(self, stats: Dict[str, int], total_bones: int):
         """Imprimir estadísticas del proceso"""
-        print("\n📊 ESTADÍSTICAS DE CONSOLIDACIÓN:")
+        print("\nESTADÍSTICAS DE CONSOLIDACIÓN:")
         print("-" * 60)
-        print(f"  📌 Total de huesos:            {total_bones}")
+        print(f"  Total de huesos:            {total_bones}")
         
         base_count = len(self.base_mappings)
-        print(f"  ✅ Mappings base:              {base_count} ({base_count/total_bones*100:.1f}%)")
-        print(f"  🔗 Heredados lineales:         {stats['linear_inherited']} ({stats['linear_inherited']/total_bones*100:.1f}%)")
-        print(f"  🍃 Hojas heredadas:            {stats['leaf_inherited']} ({stats['leaf_inherited']/total_bones*100:.1f}%)")
-        print(f"  👥 Hermanos heredados:         {stats['sibling_inherited']} ({stats['sibling_inherited']/total_bones*100:.1f}%)")
-        print(f"  ⬆️  Ancestros heredados:        {stats['ancestor_inherited']} ({stats['ancestor_inherited']/total_bones*100:.1f}%)")
-        print(f"  🔱 Bifurcaciones (no mapeadas): {stats['bifurcation_kept']} ({stats['bifurcation_kept']/total_bones*100:.1f}%)")
-        print(f"  ❌ Sin mapeo:                  {stats['unmapped']} ({stats['unmapped']/total_bones*100:.1f}%)")
-        print(f"  🎯 Total consolidado:          {len(self.consolidated_mappings)} ({len(self.consolidated_mappings)/total_bones*100:.1f}%)")
+        print(f"  [OK] Mappings base:              {base_count} ({base_count/total_bones*100:.1f}%)")
+        print(f"  Heredados lineales:         {stats['linear_inherited']} ({stats['linear_inherited']/total_bones*100:.1f}%)")
+        print(f"  Hojas heredadas:            {stats['leaf_inherited']} ({stats['leaf_inherited']/total_bones*100:.1f}%)")
+        print(f"  Hermanos heredados:         {stats['sibling_inherited']} ({stats['sibling_inherited']/total_bones*100:.1f}%)")
+        print(f"   Ancestros heredados:        {stats['ancestor_inherited']} ({stats['ancestor_inherited']/total_bones*100:.1f}%)")
+        print(f"  Bifurcaciones (no mapeadas): {stats['bifurcation_kept']} ({stats['bifurcation_kept']/total_bones*100:.1f}%)")
+        print(f"  [ERROR] Sin mapeo:                  {stats['unmapped']} ({stats['unmapped']/total_bones*100:.1f}%)")
+        print(f"  Total consolidado:          {len(self.consolidated_mappings)} ({len(self.consolidated_mappings)/total_bones*100:.1f}%)")
         print("=" * 60 + "\n")
     
     def export_mappings_with_metadata(self) -> List[dict]:
@@ -714,7 +714,7 @@ class UNIVERSALGTA_OT_consolidate_bone_mappings(Operator):
         # Aplicar al settings
         new_count = self._apply_to_settings(settings, consolidator, self.min_confidence)
         
-        self.report({'INFO'}, f"✅ Consolidación completada: {len(consolidated)} mappings totales ({new_count} nuevos)")
+        self.report({'INFO'}, f"Consolidación completada: {len(consolidated)} mappings totales ({new_count} nuevos)")
         return {'FINISHED'}
     
     def _apply_to_settings(self, settings, consolidator, min_confidence):
@@ -795,10 +795,10 @@ class UNIVERSALGTA_OT_consolidate_bone_mappings(Operator):
         new_count = len(new_mappings_to_add)
         
         if new_count > 0:
-            print(f"\n✨ NUEVOS MAPPINGS CONSOLIDADOS:")
-            print(f"   📍 {new_count} nuevos mappings agregados ARRIBA DEL TODO")
-            print(f"   🔄 {updated_count} mappings actualizados")
-            print(f"   📜 Desplázate hacia arriba para verlos\n")
+            print(f"\nNUEVOS MAPPINGS CONSOLIDADOS:")
+            print(f"   {new_count} nuevos mappings agregados ARRIBA DEL TODO")
+            print(f"   {updated_count} mappings actualizados")
+            print(f"   Desplázate hacia arriba para verlos\n")
         
         return new_count
 

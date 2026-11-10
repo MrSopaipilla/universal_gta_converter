@@ -219,7 +219,7 @@ class UNIVERSALGTA_OT_load_mapping(Operator):
                     mapping.detection_method = "Loaded"
                     mapping.confidence = 1.0
             
-            # 🔧 CORRECCIÓN DE CASE: Ajustar source_bones al case real del armature
+            # CORRECCIÓN DE CASE: Ajustar source_bones al case real del armature
             if settings.source_armature:
                 corrected_count = self.correct_source_bone_case(settings)
                 print(f"[LOAD_MAPPING] {corrected_count} source_bones corregidos al case real del armature")
@@ -229,7 +229,7 @@ class UNIVERSALGTA_OT_load_mapping(Operator):
                 from ..utils.bone_sorting import sort_bone_mappings_in_place
                 sort_bone_mappings_in_place(settings)
             except Exception as e:
-                print(f"⚠️ Error al ordenar mappings de huesos: {e}")
+                print(f"[WARN] Error al ordenar mappings de huesos: {e}")
 
             self.report({'INFO'}, f"Cargados {len(settings.bone_mappings)} mapeos")
             return {'FINISHED'}

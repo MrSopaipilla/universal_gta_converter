@@ -113,7 +113,7 @@ def _collect_images_to_export(context, export_mode):
                     for node in material_slot.material.node_tree.nodes:
                         if node.type == 'TEX_IMAGE' and node.image:
                             images_to_export.add(node.image)
-                            print(f"📷 Encontrada textura: {node.image.name} en objeto {obj.name}, material {material_slot.material.name}")
+                            print(f"Encontrada textura: {node.image.name} en objeto {obj.name}, material {material_slot.material.name}")
 
         if not found_any_materials:
             return None, "Los objetos seleccionados no tienen materiales"
@@ -142,7 +142,7 @@ def _export_images(images_to_export, export_path, force_format_enabled, forced_f
             continue
 
         if image.size[0] <= 0 or image.size[1] <= 0:
-            print(f"⚠️ Imagen no válida para exportar: {image.name}")
+            print(f"[WARN] Imagen no válida para exportar: {image.name}")
             failed.append(image.name)
             continue
 
@@ -173,10 +173,10 @@ def _export_images(images_to_export, export_path, force_format_enabled, forced_f
             if previous_format_setting is not None:
                 image.file_format = previous_format_setting
 
-            print(f"✅ Exportada: {export_file}")
+            print(f"[OK] Exportada: {export_file}")
             exported.append(image_name)
         except Exception as e:
-            print(f"❌ Error exportando {image.name}: {e}")
+            print(f"[ERROR] Error exportando {image.name}: {e}")
             failed.append(image.name)
             image.filepath_raw = original_filepath
             if previous_format_setting is not None:
@@ -197,7 +197,7 @@ def _report_export_summary(operator, context, exported, failed, export_mode, for
     if failed:
         operator.report({'WARNING'}, f"{len(failed)} texturas fallaron al exportar")
 
-    print(f"\n📁 Exportación terminada ({mode_text}).")
+    print(f"\nExportación terminada ({mode_text}).")
     print(f"Total exportadas: {len(exported)}")
     print(f"No exportadas: {len(failed)}")
     if force_format_enabled:
@@ -227,18 +227,18 @@ def get_original_texture_resolution(material):
                     # Usar la dimensión mayor
                     current_res = max(width, height)
                     max_resolution = max(max_resolution, current_res)
-                    print(f"🔍 Textura encontrada: {node.image.name} - {width}x{height}")
+                    print(f"Textura encontrada: {node.image.name} - {width}x{height}")
         
         # Redondear a potencia de 2 más cercana para optimización
         import math
         final_res = 2 ** round(math.log2(max_resolution))
         final_res = min(final_res, 2048)  # Limitar a 2K max
         
-        print(f"✅ Resolución detectada: {final_res}x{final_res}")
+        print(f"[OK] Resolución detectada: {final_res}x{final_res}")
         return final_res
         
     except Exception as e:
-        print(f"❌ Error detectando resolución: {e}")
+        print(f"[ERROR] Error detectando resolución: {e}")
         return 1024
 
 
@@ -274,7 +274,7 @@ def evaluate_material_visual_color(material):
         return evaluate_node_chain_color(base_color_input.links[0].from_node)
         
     except Exception as e:
-        print(f"❌ Error evaluando color visual: {e}")
+        print(f"[ERROR] Error evaluando color visual: {e}")
         return [0.906, 0.906, 0.906, 1.0]
 
 
@@ -356,7 +356,7 @@ def evaluate_node_chain_color(node, visited=None):
                 return [val, val, val, 1.0]
         
     except Exception as e:
-        print(f"❌ Error evaluando nodo {node.type}: {e}")
+        print(f"[ERROR] Error evaluando nodo {node.type}: {e}")
     
     return [0.906, 0.906, 0.906, 1.0]
 
@@ -409,11 +409,11 @@ def sample_image_color(image, sample_count=16):
         for i in range(4):
             avg_color[i] /= len(sample_points)
         
-        print(f"✅ Color sampled: RGB({avg_color[0]:.3f}, {avg_color[1]:.3f}, {avg_color[2]:.3f})")
+        print(f"[OK] Color sampled: RGB({avg_color[0]:.3f}, {avg_color[1]:.3f}, {avg_color[2]:.3f})")
         return avg_color
         
     except Exception as e:
-        print(f"❌ Error sampleando imagen: {e}")
+        print(f"[ERROR] Error sampleando imagen: {e}")
         return [0.906, 0.906, 0.906, 1.0]
 
 
@@ -437,7 +437,7 @@ def apply_hsv_transform(base_color, hue, saturation, value):
         return [color.r, color.g, color.b, base_color[3]]
         
     except Exception as e:
-        print(f"❌ Error aplicando HSV: {e}")
+        print(f"[ERROR] Error aplicando HSV: {e}")
         return base_color
 
 
@@ -480,7 +480,7 @@ def _is_image_basically_white_or_empty(image):
         if is_all_white: return True # Blanco puro (fallo típico de bake)
         
         return False
-    except:
+    except Exception:
         return True # Asumir fallo si error
 
 def perform_advanced_baking(material, resolution=None):
@@ -497,14 +497,14 @@ def perform_advanced_baking(material, resolution=None):
     7. Reconectar Principled al Output
     """
     try:
-        print(f"🔥 INICIANDO BAKING (SimpleBake Simplified): {material.name}")
+        print(f"INICIANDO BAKING (SimpleBake Simplified): {material.name}")
         
         if resolution is None:
             resolution = get_original_texture_resolution(material)
 
         obj, slot_index = _find_object_with_material(material)
         if not obj: 
-            print(f"❌ No se encontró objeto con material {material.name}")
+            print(f"[ERROR] No se encontró objeto con material {material.name}")
             return None
 
         nodes = material.node_tree.nodes
@@ -514,7 +514,7 @@ def perform_advanced_baking(material, resolution=None):
         output_node = _get_output_node(material)
         
         if not principled or not output_node:
-            print(f"❌ Material {material.name} no tiene Principled BSDF o Output")
+            print(f"[ERROR] Material {material.name} no tiene Principled BSDF o Output")
             return None
         
         # Guardar qué está en Base Color ANTES de modificar
@@ -527,15 +527,15 @@ def perform_advanced_baking(material, resolution=None):
                 source_node = base_color_socket.links[0].from_node
                 if source_node.type == 'TEX_IMAGE' and source_node.image:
                     saved_image = source_node.image
-                    print(f"   💾 Guardando referencia a imagen: {saved_image.name}")
+                    print(f"   Guardando referencia a imagen: {saved_image.name}")
             else:
                 saved_color = tuple(base_color_socket.default_value)
                 # Check si el color es muy oscuro (casi negro)
                 if len(saved_color) >= 3 and (saved_color[0] + saved_color[1] + saved_color[2]) < 0.1:
-                    print(f"   ⚠️ Base Color muy oscuro ({saved_color[:3]}), usando blanco")
+                    print(f"   [WARN] Base Color muy oscuro ({saved_color[:3]}), usando blanco")
                     saved_color = (0.8, 0.8, 0.8, 1.0)
                 else:
-                    print(f"   💾 Guardando color: {saved_color[:3]}")
+                    print(f"   Guardando color: {saved_color[:3]}")
         
         # Guardar conexión original del Output
         original_output_connection = None
@@ -591,12 +591,12 @@ def perform_advanced_baking(material, resolution=None):
                 if link_to_remove:
                     links.remove(link_to_remove)
             
-            print(f"   🔌 Principled desconectado temporalmente")
+            print(f"   Principled desconectado temporalmente")
             
             # === GESTIÓN UV (FLOAT2 STABLE PIPELINE) ===
             # Optimización Multi-Material: Si 'Float2' ya existe, lo reusamos para no invalidar bakes previos.
             
-            print(f"   🗺️ UV Pipeline Stable: Check Float2...")
+            print(f"   UV Pipeline Stable: Check Float2...")
             
             # 1. Asegurar Source ('original_uv_src')
             # Creamos una COPIA del estado actual para no perder nombre/datos del usuario.
@@ -614,7 +614,7 @@ def perform_advanced_baking(material, resolution=None):
             need_pack = False
             if 'Float2' in obj.data.uv_layers:
                  uv_target_layer = obj.data.uv_layers['Float2']
-                 print("   ♻️ Reusando UV 'Float2' existente")
+                 print("   Reusando UV 'Float2' existente")
             else:
                  # Limpiar temporales antiguos
                  for uv in [l for l in obj.data.uv_layers if l.name in ['UV_TEMP', 'bake_temp']]:
@@ -644,13 +644,13 @@ def perform_advanced_baking(material, resolution=None):
                     # Desplaza infinitesimalmente las caras (según normales) para evitar que coincidan con otras superficies.
                     offset = random.uniform(-0.00002, 0.00002)
                     bpy.ops.transform.shrink_fatten(value=offset)
-                    print(f"   🤏 Z-Fight Fix: Offset {offset:.7f} aplicado a '{material.name}'")
+                    print(f"   Z-Fight Fix: Offset {offset:.7f} aplicado a '{material.name}'")
                     
                     # Configuración estricta del usuario: Scale=ON, Rotate=OFF, Margin=0.001
                     bpy.ops.uv.pack_islands(rotate=False, scale=True, margin=0.001)
-                    print(f"   ✅ Float2: Pack completado para material '{material.name}'")
+                    print(f"   [OK] Float2: Pack completado para material '{material.name}'")
                 except Exception as e:
-                     print(f"⚠️ Pack/Offset Warning: {e}")
+                     print(f"[WARN] Pack/Offset Warning: {e}")
             
             bpy.ops.object.mode_set(mode='OBJECT')
             
@@ -666,7 +666,7 @@ def perform_advanced_baking(material, resolution=None):
                                  uv_node = nodes.new('ShaderNodeUVMap')
                                  uv_node.uv_map = 'original_uv_src'
                                  links.new(uv_node.outputs['UV'], n.inputs['Vector'])
-                except: pass
+                except Exception: pass
 
             # === CREAR SETUP DE NODOS ===
 
@@ -680,7 +680,7 @@ def perform_advanced_baking(material, resolution=None):
                                  uv_node = nodes.new('ShaderNodeUVMap')
                                  uv_node.uv_map = 'original_uv_src'
                                  links.new(uv_node.outputs['UV'], n.inputs['Vector'])
-                except: pass
+                except Exception: pass
 
             # === CREAR SETUP DE NODOS ===
             # (El UV que se usa para mostrar en Viewport es 'bake_temp' ahora, 
@@ -719,7 +719,7 @@ def perform_advanced_baking(material, resolution=None):
                 active_shader = original_output_connection.node
             
             if active_shader:
-                print(f"   🕵️ Analizando Shader: {active_shader.name} ({active_shader.type})")
+                print(f"   Analizando Shader: {active_shader.name} ({active_shader.type})")
                 
                 # ESTRATEGIA 1: Principled BSDF
                 if active_shader.type == 'BSDF_PRINCIPLED':
@@ -739,7 +739,7 @@ def perform_advanced_baking(material, resolution=None):
 
                 # ESTRATEGIA 2: Grupos/Shaders Complejos (MMD, Mix, etc.)
                 else:
-                    print(f"   🕵️ Shader Complejo ({active_shader.type}): Analizando componentes...")
+                    print(f"   Shader Complejo ({active_shader.type}): Analizando componentes...")
                     
                     found_mmd_reconstruction = False
                     
@@ -758,7 +758,7 @@ def perform_advanced_baking(material, resolution=None):
                     
                     if mmd_base:
                         found_mmd_reconstruction = True
-                        print(f"   🧬 Reconstrucción MMD: Base encontrada ({mmd_base.name})")
+                        print(f"   Reconstrucción MMD: Base encontrada ({mmd_base.name})")
                         
                         target_socket = mmd_base.outputs.get('Color')
                         
@@ -769,7 +769,7 @@ def perform_advanced_baking(material, resolution=None):
                              try:
                                  vals = active_shader.inputs['Ambient Color'].default_value
                                  if len(vals) >= 3: ambient_color_val = vals
-                             except: pass
+                             except Exception: pass
                         
                         # APLICAR TINTE AMBIENTAL (Solo si es Colorido)
                         # Filtro de Saturación: Evita oscurecer materiales con ambient gris/blanco.
@@ -778,7 +778,7 @@ def perform_advanced_baking(material, resolution=None):
                         saturation = max(r,g,b) - min(r,g,b)
                         
                         if saturation > 0.05:
-                             print(f"   🎨 Ambient Color SATURADO ({saturation:.2f}) de {ambient_color_val[:3]} -> Aplicando Tinte MULTIPLY")
+                             print(f"   Ambient Color SATURADO ({saturation:.2f}) de {ambient_color_val[:3]} -> Aplicando Tinte MULTIPLY")
                              mix_tint = nodes.new('ShaderNodeMixRGB')
                              mix_tint.blend_type = 'MULTIPLY'
                              mix_tint.inputs['Fac'].default_value = 1.0
@@ -787,14 +787,14 @@ def perform_advanced_baking(material, resolution=None):
                              links.new(target_socket, mix_tint.inputs[1])
                              target_socket = mix_tint.outputs['Color']
                         else:
-                             print(f"   ⚪ Ambient Color DESATURADO ({saturation:.2f}) -> Ignorando (Evita oscurecer piel/ropa)")
+                             print(f"   Ambient Color DESATURADO ({saturation:.2f}) -> Ignorando (Evita oscurecer piel/ropa)")
                         
                         # APLICAR ESFERA (Deshabilitado Temporalmente)
                         # Los matcaps de esfera producen manchas negras horribles si no se proyectan bien.
                         # En el bake esto es casi imposible de garantizar sin cámara.
                         # Priorizamos limpieza sobre brillos rotos.
                         if mmd_sphere:
-                             print(f"   🚫 Sphere Tex detectada ({mmd_sphere.name}) pero IGNORADA para evitar artefactos (manchas negras)")
+                             print(f"   Sphere Tex detectada ({mmd_sphere.name}) pero IGNORADA para evitar artefactos (manchas negras)")
                              # Si en el futuro se quiere activar, usar ADD con factor muy bajo (0.1)
                              # links.new(target_socket, mix_add.inputs[1]) ...
                         
@@ -813,13 +813,13 @@ def perform_advanced_baking(material, resolution=None):
                     # PRIORITY 2: Usar la SALIDA del Grupo (si no pudimos reconstruir)
                     elif 'Color' in active_shader.outputs:
                         source_color_socket = active_shader.outputs['Color']
-                        print(f"   🧬 Usando salida 'Color' del Grupo (Fallback)")
+                        print(f"   Usando salida 'Color' del Grupo (Fallback)")
                         if 'Alpha' in active_shader.outputs:
                              source_alpha_socket = active_shader.outputs['Alpha']
                     
                     # PRIORITY 3: Rastrear inputs recursivamente (Último recurso)
                     else:
-                        print(f"   ⚠️ Fallback: Rastreando texturas de entrada...")
+                        print(f"   [WARN] Fallback: Rastreando texturas de entrada...")
                     
                         def find_image_input(node, depth=0):
                             if depth > 10: return None
@@ -834,7 +834,7 @@ def perform_advanced_baking(material, resolution=None):
                                 if any(k in name for k in priority_keys) and not any(k in name for k in avoid_keys):
                                     src = inp.links[0].from_node
                                     if src.type == 'TEX_IMAGE':
-                                        print(f"      ✅ Match directo prioritario: Input '{inp.name}' -> {src.name}")
+                                        print(f"      [OK] Match directo prioritario: Input '{inp.name}' -> {src.name}")
                                         return src
                             
                             # Paso 2: Buscar standard
@@ -857,13 +857,13 @@ def perform_advanced_baking(material, resolution=None):
                         found_tex_node = find_image_input(active_shader)
                         
                         if found_tex_node:
-                            print(f"   🎯 Textura seleccionada: {found_tex_node.name}")
+                            print(f"   Textura seleccionada: {found_tex_node.name}")
                             if 'Color' in found_tex_node.outputs:
                                 source_color_socket = found_tex_node.outputs['Color']
                             if 'Alpha' in found_tex_node.outputs:
                                 source_alpha_socket = found_tex_node.outputs['Alpha']
                         else:
-                            print("   ❌ No se encontró textura visual válida.")
+                            print("   [ERROR] No se encontró textura visual válida.")
                             # Ultimo recurso: nombre a ciegas
                             for name in ['Base Tex', 'Base Color', 'Diffuse', 'Color']:
                                 if name in active_shader.inputs and active_shader.inputs[name].is_linked:
@@ -880,13 +880,13 @@ def perform_advanced_baking(material, resolution=None):
                  elif saved_color:
                       emission.inputs['Color'].default_value = saved_color
                  else:
-                      print("   ⚠️ FALLBACK CRÍTICO: Usando MAGENTA por falta de datos.")
+                      print("   [WARN] FALLBACK CRÍTICO: Usando MAGENTA por falta de datos.")
                       emission.inputs['Color'].default_value = (1, 0, 1, 1)
 
             # === BAKE DUAL (RGB + ALPHA) ===
 
             # 1️⃣ FASE 1: BAKE DEL COLOR (RGB)
-            print(f"   ⏳ Fase 1/2: Bakeando RGB (DIFFUSE Color)...")
+            print(f"   Fase 1/2: Bakeando RGB (DIFFUSE Color)...")
             
             # Conexión para Diffuse
             if source_color_socket:
@@ -907,7 +907,7 @@ def perform_advanced_baking(material, resolution=None):
             bpy.ops.object.bake(type='DIFFUSE', pass_filter={'COLOR'})
             
             # 2️⃣ FASE 2: BAKE DEL ALPHA (EMIT)
-            print(f"   ⏳ Fase 2/2: Bakeando ALPHA (EMIT)...")
+            print(f"   Fase 2/2: Bakeando ALPHA (EMIT)...")
             
             # Imagen temporal para Alpha
             alpha_image = bpy.data.images.new("temp_alpha_bake", width=resolution, height=resolution, alpha=False)
@@ -924,7 +924,7 @@ def perform_advanced_baking(material, resolution=None):
             bpy.ops.object.bake(type='EMIT', use_clear=True)
             
             # 3️⃣ FUSIÓN DE CANALES (Optimized Merge)
-            print("   🤝 Combinando Canales (Array Buffer Fast Path)...")
+            print("   Combinando Canales (Array Buffer Fast Path)...")
             target_node.image = baked_image # Volver a la imagen final
             
             # OPTIMIZACIÓN CRÍTICA: Usar 'array' y 'foreach' evita crear millones de objetos float en Python.
@@ -945,7 +945,7 @@ def perform_advanced_baking(material, resolution=None):
                 rgb_arr[3::4] = alpha_arr[0::4]
                 baked_image.pixels.foreach_set(rgb_arr)
             except Exception as e:
-                print(f"⚠️ Error en fusión de píxeles: {e}")
+                print(f"[WARN] Error en fusión de píxeles: {e}")
                 pass 
             
             # Limpieza inmediata de memoria
@@ -959,7 +959,7 @@ def perform_advanced_baking(material, resolution=None):
             baked_image.pack()
             baked_image.use_fake_user = True
             
-            print(f"   ✅ Bake RGBA completado: {baked_name}")
+            print(f"   [OK] Bake RGBA completado: {baked_name}")
             
             # === FINALIZACIÓN SAFE ===
             # No borramos 'original_uv_src' aquí para permitir que otros materiales se bakeen.
@@ -968,7 +968,7 @@ def perform_advanced_baking(material, resolution=None):
                 obj.data.uv_layers['Float2'].active = True
                 obj.data.uv_layers['Float2'].active_render = True
             
-            print(f"   ✅ Bake completado: {baked_name} (UV Active: Float2)")
+            print(f"   [OK] Bake completado: {baked_name} (UV Active: Float2)")
 
         finally:
             # === LIMPIEZA Y RESTAURACIÓN ===
@@ -976,7 +976,7 @@ def perform_advanced_baking(material, resolution=None):
             # Eliminar Source Copy (si quedó remanente)
             if 'source_obj' in locals() and source_obj:
                  try: bpy.data.objects.remove(source_obj, do_unlink=True)
-                 except: pass
+                 except Exception: pass
 
             # Eliminar nodos temporales
             for n in [emission, diffuse_node, target_node]:
@@ -990,8 +990,8 @@ def perform_advanced_baking(material, resolution=None):
                     # Verificar si el socket sigue valido
                     if original_output_connection.node.name in nodes:
                          links.new(original_output_connection, output_node.inputs['Surface'])
-                         print(f"   🔌 Principled reconectado")
-                except:
+                         print(f"   Principled reconectado")
+                except Exception:
                     pass
             
             # Restaurar visibilidad y auto-smooth
@@ -1004,7 +1004,7 @@ def perform_advanced_baking(material, resolution=None):
         return baked_image
                 
     except Exception as e:
-        print(f"❌ Error Bake: {e}")
+        print(f"[ERROR] Error Bake: {e}")
         import traceback
         traceback.print_exc()
         return None
@@ -1093,13 +1093,13 @@ def replace_material_with_baked(material, baked_image):
         
         # Limpieza estándar
         try: material.show_transparent_back = False
-        except: pass
+        except Exception: pass
         
-        print(f"✅ Material '{material.name}' reemplazado con textura RGBA bakeada (Hashed Mode).")
+        print(f"[OK] Material '{material.name}' reemplazado con textura RGBA bakeada (Hashed Mode).")
         return True
         
     except Exception as e:
-        print(f"❌ Error reemplazando material: {e}")
+        print(f"[ERROR] Error reemplazando material: {e}")
         return False
 
 
@@ -1344,7 +1344,7 @@ def _simplify_to_nearest_image(material, principled) -> bool:
         for n in remove_list:
             try:
                 nodes.remove(n)
-            except: pass
+            except Exception: pass
 
         # 4. RECONEXIÓN FINAL GARANTIZADA
         # Si llegamos aquí, hemos limpiado. El Principled DEBE ir al Output.
@@ -1366,13 +1366,13 @@ def _simplify_to_nearest_image(material, principled) -> bool:
             if emission_strength:
                 emission_strength.default_value = 0.0
         except Exception as e_emission:
-            print(f"⚠️ No se pudo establecer Emission a 0 en {material.name}: {e_emission}")
+            print(f"[WARN] No se pudo establecer Emission a 0 en {material.name}: {e_emission}")
 
-        print(f"🧹 {material.name}: limpieza realizada (nodos eliminados={len(remove_list)}, Emission=0)")
+        print(f"{material.name}: limpieza realizada (nodos eliminados={len(remove_list)}, Emission=0)")
         return True
         
     except Exception as e:
-        print(f"⚠️ Error limpiando {material.name}: {e}")
+        print(f"[WARN] Error limpiando {material.name}: {e}")
         return False
 
 
@@ -1647,7 +1647,7 @@ def check_real_pixel_transparency(material):
             if len(img.pixels) == 0:
                 print(f"   [ALPHA_CHECK] {material.name}: pixels vacío -> OPACO (asumiendo packed/no-loaded)")
                 return False
-        except:
+        except Exception:
             print(f"   [ALPHA_CHECK] {material.name}: No se puede acceder a pixels -> OPACO")
             return False
             
@@ -1716,7 +1716,7 @@ def _rasterize_direct_color(material, principled, base_socket, alpha_socket=None
                  res_str = settings.bake_resolution
                  if res_str and res_str.isdigit():
                      size = int(res_str)
-        except:
+        except Exception:
              pass
             
         # Generar imagen
@@ -1744,10 +1744,10 @@ def _rasterize_direct_color(material, principled, base_socket, alpha_socket=None
         if alpha_socket:
             links.new(tex_node.outputs['Alpha'], alpha_socket)
             
-        print(f"   🎨 Creada textura sólida {size}x{size}: {img_name}")
+        print(f"   Creada textura sólida {size}x{size}: {img_name}")
         return True
     except Exception as e:
-        print(f"❌ Error rasterizando color sólido: {e}")
+        print(f"[ERROR] Error rasterizando color sólido: {e}")
         return False
 
 
@@ -1769,18 +1769,18 @@ def execute_pre_conversion_rasterization():
         mode = getattr(settings, 'material_process_mode', 'CLEAN')
         
         if mode == 'NONE':
-            print("⏭️ Rasterización abortada (Modo NONE)")
+            print("[SKIP] Rasterización abortada (Modo NONE)")
             return 0, 0
             
         # Configuración de flags
         global_do_clean = (mode in ['CLEAN', 'BAKE'])
         global_do_rasterize = (mode == 'BAKE')
 
-        print(f"🔥 Ejecutando Rasterización/Limpieza (Modo: {mode})...")
+        print(f"Ejecutando Rasterización/Limpieza (Modo: {mode})...")
         print(f"   Clean={global_do_clean}, Rasterize={global_do_rasterize}")
             
         print("\n" + "="*60)
-        print("🧠 PRE-RASTERIZACIÓN ROBUSTA (Universal GTA)")
+        print("PRE-RASTERIZACIÓN ROBUSTA (Universal GTA)")
         print("="*60)
         
         for mat in materials:
@@ -1791,11 +1791,11 @@ def execute_pre_conversion_rasterization():
                 # 1. Simple -> Limpiar (no saltar)
                 if _material_is_simple(mat, principled):
                     if global_do_clean:
-                        print(f"🧹 {mat.name}: Simple -> Limpieza")
+                        print(f"{mat.name}: Simple -> Limpieza")
                         if _simplify_to_nearest_image(mat, principled):
                             processed += 1
                     else:
-                        print(f"ℹ️ {mat.name}: Simple (SKIP - clean desactivado)")
+                        print(f"[INFO] {mat.name}: Simple (SKIP - clean desactivado)")
                     continue
 
                 # 2. Análisis
@@ -1810,7 +1810,7 @@ def execute_pre_conversion_rasterization():
                 
                 # --- REGLA: SI TIENE ALPHA REAL -> PROHIBIDO BAKEAR ---
                 if has_real_alpha:
-                     print(f"ℹ️ {mat.name}: Transparencia Real detectada -> Solo Limpieza")
+                     print(f"[INFO] {mat.name}: Transparencia Real detectada -> Solo Limpieza")
                      if global_do_clean:
                          if _simplify_to_nearest_image(mat, principled):
                              processed += 1
@@ -1825,14 +1825,14 @@ def execute_pre_conversion_rasterization():
                         node_count = len(mat.node_tree.nodes)
                         # Umbral: 6 nodos (Coord+Map+Img+BSDF+Out = 5 -> Simple)
                         if node_count > 6:
-                            print(f"⚡ {mat.name}: Imagen directa + Nodos complejos ({node_count} > 6) -> BAKE")
+                            print(f"{mat.name}: Imagen directa + Nodos complejos ({node_count} > 6) -> BAKE")
                             should_bake = True
                         else:
                             should_check_bake = False # Es simple
                             
                     # 2. Si NO se va a bakear (porque es simple o rasterize=False), intentar Limpiar
                     if not should_bake and global_do_clean:
-                        print(f"🧹 {mat.name}: Tiene imagen directa (Simple) -> Limpieza")
+                        print(f"{mat.name}: Tiene imagen directa (Simple) -> Limpieza")
                         if _simplify_to_nearest_image(mat, principled):
                             processed += 1
                         continue
@@ -1865,10 +1865,10 @@ def execute_pre_conversion_rasterization():
                             shader_node = output_node.inputs['Surface'].links[0].from_node
                             if shader_node != principled:
                                 is_procedural_complex = True
-                                print(f"   🕵️ Shader alternativo detectado ({shader_node.name}) -> COMPLEJO (MMD?)")
+                                print(f"   Shader alternativo detectado ({shader_node.name}) -> COMPLEJO (MMD?)")
                     
                     if not is_procedural_complex:
-                        print(f"🎨 {mat.name}: Color sólido/simple -> Rasterizar")
+                        print(f"{mat.name}: Color sólido/simple -> Rasterizar")
                         if _rasterize_direct_color(mat, principled, base_socket, principled.inputs.get('Alpha')):
                             processed += 1
                         continue
@@ -1878,7 +1878,7 @@ def execute_pre_conversion_rasterization():
                 
                 # 4. EJECUCIÓN
                 if should_bake:
-                    print(f"⚡ {mat.name}: Requiere BAKE MANUAL (Procedural Complejo)")
+                    print(f"{mat.name}: Requiere BAKE MANUAL (Procedural Complejo)")
                     
                     # Obtener resolución de settings
                     target_res = 512 # Default seguro
@@ -1889,7 +1889,7 @@ def execute_pre_conversion_rasterization():
                             # bake_resolution suele ser string '512', '1024', etc
                             if res_str and res_str.isdigit():
                                 target_res = int(res_str)
-                    except:
+                    except Exception:
                         pass
                     
                     # Opcional: Si el usuario quiere 'Auto', usar get_original (pero asumo que quiere forzar)
@@ -1897,7 +1897,7 @@ def execute_pre_conversion_rasterization():
                     # Pero el usuario dijo "no respeta la resolucion dada por settings". Así que fuerza settings.
                     resolution = target_res
                     
-                    print(f"   📏 Usando resolución: {resolution}x{resolution}")
+                    print(f"   Usando resolución: {resolution}x{resolution}")
                     # 5. Ejecutar Bake
                     baked_img = perform_advanced_baking(mat, resolution=target_res)
                     
@@ -1905,7 +1905,7 @@ def execute_pre_conversion_rasterization():
                         # 6. Reemplazar Material
                         if replace_material_with_baked(mat, baked_img):
                             processed += 1
-                            print(f"✅ {mat.name}: Rasterizado Exitosamente")
+                            print(f"[OK] {mat.name}: Rasterizado Exitosamente")
                             
                             # === LIMPIEZA FINAL DE UVs (CONSOLIDACIÓN) ===
                             # Ahora que el material usa la textura bakeada (mapeada a bake_temp),
@@ -1925,23 +1925,23 @@ def execute_pre_conversion_rasterization():
                                 if 'bake_temp' in uv_layers:
                                     uv_layers['bake_temp'].name = 'Float2'
                                     
-                                print(f"   🧹 UV Cleanup: UVs unificados a 'Float2' en objeto '{target_obj.name}'")
+                                print(f"   UV Cleanup: UVs unificados a 'Float2' en objeto '{target_obj.name}'")
                         else:
-                             print(f"❌ Fallo al reemplazar material {mat.name}")
+                             print(f"[ERROR] Fallo al reemplazar material {mat.name}")
                     else:
-                         print(f"❌ Fallo al generar imagen bakeada para {mat.name} (Intentando fallback a limpieza)")
+                         print(f"[ERROR] Fallo al generar imagen bakeada para {mat.name} (Intentando fallback a limpieza)")
                          # Si falla el bake, intentar al menos limpiar si tiene imagen
                          if has_direct_image:
                              _simplify_to_nearest_image(mat, principled)
 
             except Exception as e:
-                print(f"❌ {mat.name}: Error procesando: {e}")
+                print(f"[ERROR] {mat.name}: Error procesando: {e}")
 
     except Exception:
-        print("❌ Error global en pre-rasterización")
+        print("[ERROR] Error global en pre-rasterización")
 
     # --- Renombrar Nodos (Label = Image Name) [Scripts Usuario] ---
-    print("🏷️ Actualizando etiquetas de nodos de imagen (Scope: Selected Objects)...")
+    print("Actualizando etiquetas de nodos de imagen (Scope: Selected Objects)...")
     try:
         processed_mats_labels = set()
         # Usamos selected_objects porque son los que estamos convirtiendo
@@ -1963,11 +1963,11 @@ def execute_pre_conversion_rasterization():
                             for node in mat.node_tree.nodes:
                                 if node.type == 'TEX_IMAGE' and node.image:
                                     node.label = node.image.name
-                                    # print(f"   🏷️ {mat.name} -> {node.image.name}")
+                                    # print(f"   {mat.name} -> {node.image.name}")
     except Exception as e:
-        print(f"⚠️ Error menor actualizando etiquetas: {e}")
+        print(f"[WARN] Error menor actualizando etiquetas: {e}")
 
-    print(f"📊 Resultado: procesados={processed} / total={total}")
+    print(f"Resultado: procesados={processed} / total={total}")
     return processed, total
 
 class UNIVERSALGTA_OT_pre_conversion_rasterization_advanced(Operator):
@@ -2001,7 +2001,7 @@ class UNIVERSALGTA_OT_pre_conversion_rasterization_advanced(Operator):
     def execute(self, context):
         try:
             print("\n" + "="*60)
-            print("🚀 INICIANDO RASTERIZACIÓN AVANZADA")
+            print("INICIANDO RASTERIZACIÓN AVANZADA")
             print("="*60)
             
             materials = [mat for mat in bpy.data.materials if mat and mat.use_nodes]
@@ -2009,11 +2009,11 @@ class UNIVERSALGTA_OT_pre_conversion_rasterization_advanced(Operator):
             alpha_exceptions = 0
             
             for material in materials:
-                print(f"\n🔍 Analizando material: {material.name}")
+                print(f"\nAnalizando material: {material.name}")
                 
                 # Verificar excepción Alpha
                 if self.skip_alpha_materials and has_alpha_texture_connected(material):
-                    print(f"🚫 SALTANDO (Alpha detectado): {material.name}")
+                    print(f"SALTANDO (Alpha detectado): {material.name}")
                     alpha_exceptions += 1
                     continue
                 
@@ -2030,18 +2030,18 @@ class UNIVERSALGTA_OT_pre_conversion_rasterization_advanced(Operator):
                 # Reemplazar material con versión baked
                 if replace_material_with_baked(material, baked_image):
                     processed_count += 1
-                    print(f"✅ PROCESADO: {material.name}")
+                    print(f"[OK] PROCESADO: {material.name}")
             
             # Reporte final
-            print(f"\n📊 RESULTADO FINAL:")
-            print(f"   ✅ Materiales procesados: {processed_count}")
-            print(f"   🚫 Excepciones Alpha: {alpha_exceptions}")
-            print(f"   📁 Total materiales: {len(materials)}")
+            print(f"\nRESULTADO FINAL:")
+            print(f"   [OK] Materiales procesados: {processed_count}")
+            print(f"   Excepciones Alpha: {alpha_exceptions}")
+            print(f"   Total materiales: {len(materials)}")
             
             if processed_count > 0:
-                self.report({'INFO'}, f"✅ Rasterización avanzada: {processed_count}/{len(materials)} materiales")
+                self.report({'INFO'}, f"Rasterización avanzada: {processed_count}/{len(materials)} materiales")
             else:
-                self.report({'INFO'}, "ℹ️ No se encontraron materiales para procesar")
+                self.report({'INFO'}, "No se encontraron materiales para procesar")
             
             return {'FINISHED'}
             
@@ -2292,7 +2292,7 @@ class UNIVERSALGTA_OT_quick_material_rgb_fix(Operator):
                             fixed += 1
                             break
             
-            self.report({'INFO'}, f"✅ RGB fix aplicado a {fixed} materiales")
+            self.report({'INFO'}, f"RGB fix aplicado a {fixed} materiales")
             return {'FINISHED'}
             
         except Exception as e:
@@ -2309,14 +2309,14 @@ class UNIVERSALGTA_OT_manual_smart_baking(Operator):
     
     def execute(self, context):
         try:
-            print("🔥 Manual Smart Baking (Vía Unified Rasterization)...")
+            print("Manual Smart Baking (Vía Unified Rasterization)...")
             from .texture_export import execute_pre_conversion_rasterization
             
             # Ejecutar la lógica unificada robusta
             processed, total = execute_pre_conversion_rasterization()
             
             if processed > 0:
-                self.report({'INFO'}, f"✅ Baking unificado aplicado a {processed}/{total} materiales")
+                self.report({'INFO'}, f"Baking unificado aplicado a {processed}/{total} materiales")
                 return {'FINISHED'}
             else:
                 self.report({'WARNING'}, f"Proceso finalizado (0/{total} modificados)")
@@ -2387,7 +2387,7 @@ class UNIVERSALGTA_OT_manual_smart_baking(Operator):
         for node in nodes_to_remove:
             nodes.remove(node)
         
-        print(f"🧹 Limpieza completada: eliminados {len(nodes_to_remove)} nodos, mantenidos {len(preserve_nodes)}")
+        print(f"Limpieza completada: eliminados {len(nodes_to_remove)} nodos, mantenidos {len(preserve_nodes)}")
     
     def _node_uses_image_texture_input(self, node):
         """Verifica si un nodo usa Image Texture como entrada"""
@@ -2455,11 +2455,11 @@ class UNIVERSALGTA_OT_manual_smart_baking(Operator):
             links.new(tex_node.outputs['Color'], principled_bsdf.inputs['Base Color'])
             links.new(tex_node.outputs['Alpha'], principled_bsdf.inputs['Alpha'])
             
-            print(f"✅ Color rasterizado: {material.name} -> {image_name} (256x256)")
+            print(f"[OK] Color rasterizado: {material.name} -> {image_name} (256x256)")
             return True
             
         except Exception as e:
-            print(f"❌ Error rasterizando color en {material.name}: {e}")
+            print(f"[ERROR] Error rasterizando color en {material.name}: {e}")
             return False
     
     def _evaluate_node_color(self, node):
@@ -2495,7 +2495,7 @@ class UNIVERSALGTA_OT_manual_smart_baking(Operator):
             # Validar objeto
             active_obj = context.active_object
             if not active_obj or not active_obj.data.uv_layers:
-                print(f"⚠️ Objeto sin UVs, usando bake directo para {material.name}")
+                print(f"[WARN] Objeto sin UVs, usando bake directo para {material.name}")
                 return self._create_direct_bake(material)
             
             # === ASEGURAR CONTEXTO DE BAKE ===
@@ -2569,12 +2569,12 @@ class UNIVERSALGTA_OT_manual_smart_baking(Operator):
             nodes.active = target_tex_node
             
             # EJECUTAR BAKE
-            print(f"🔥 Bakeando EMIT: {material.name} ({resolution}px)...")
+            print(f"Bakeando EMIT: {material.name} ({resolution}px)...")
             try:
                 bpy.ops.object.bake(type='EMIT')
-                print("✅ Bake finalizado exitosamente.")
+                print("[OK] Bake finalizado exitosamente.")
             except Exception as e:
-                print(f"❌ Error crítico en bake: {e}")
+                print(f"[ERROR] Error crítico en bake: {e}")
                 # Solo fallback si realmente falló el bake
                 # Si falla, limpiamos y usamos fallback
                 nodes.remove(emission)
@@ -2600,7 +2600,7 @@ class UNIVERSALGTA_OT_manual_smart_baking(Operator):
             return True
             
         except Exception as e:
-            print(f"❌ Error general en Smart Bake: {e}")
+            print(f"[ERROR] Error general en Smart Bake: {e}")
             self._create_direct_bake(material)
             return False
     
@@ -2630,11 +2630,11 @@ class UNIVERSALGTA_OT_manual_smart_baking(Operator):
             bake_image.pack()
             bake_image.use_fake_user = True
             
-            print(f"✅ Bake directo creado: {material.name} -> {bake_name} ({resolution}x{resolution})")
+            print(f"[OK] Bake directo creado: {material.name} -> {bake_name} ({resolution}x{resolution})")
             return True
             
         except Exception as e:
-            print(f"❌ Error en bake directo: {e}")
+            print(f"[ERROR] Error en bake directo: {e}")
             return False
 
 class UNIVERSALGTA_OT_pre_conversion_rasterization(Operator):
@@ -2676,7 +2676,7 @@ def register():
         bpy.types.Scene.texture_exporter_props = PointerProperty(
             type=TextureExporterProperties
         )
-    print("[TEXTURE_EXPORT_ADVANCED] ✅ Todos los operadores avanzados registrados")
+    print("[TEXTURE_EXPORT_ADVANCED] [OK] Todos los operadores avanzados registrados")
 
 
 def unregister():
@@ -2688,4 +2688,4 @@ def unregister():
             bpy.utils.unregister_class(cls)
         except ValueError:
             pass  # No estaba registrado
-    print("[TEXTURE_EXPORT_ADVANCED] ✅ Operadores avanzados desregistrados")
+    print("[TEXTURE_EXPORT_ADVANCED] [OK] Operadores avanzados desregistrados")

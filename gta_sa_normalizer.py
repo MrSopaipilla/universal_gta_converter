@@ -384,17 +384,17 @@ class GTASANormalizer:
             str: Reporte formateado
         """
         if not corrections:
-            return "✅ No se necesitaron correcciones - todos los huesos ya están normalizados"
+            return "No se necesitaron correcciones - todos los huesos ya están normalizados"
         
         report = []
-        report.append(f"🔧 AUTO-FIX APLICADO: {len(corrections)} correcciones")
+        report.append(f"AUTO-FIX APLICADO: {len(corrections)} correcciones")
         report.append("=" * 50)
         
         for correction in corrections:
-            report.append(f"  ✅ {correction}")
+            report.append(f"  [OK] {correction}")
         
         report.append("=" * 50)
-        report.append("💡 Todos los huesos target ahora usan nombres oficiales GTA SA")
+        report.append("Todos los huesos target ahora usan nombres oficiales GTA SA")
         
         return "\n".join(report)
 
@@ -411,14 +411,14 @@ if __name__ == "__main__":
         "invalid_bone",  # No normalizable
     ]
     
-    print("🧪 TESTING GTA SA NORMALIZER")
+    print("TESTING GTA SA NORMALIZER")
     print("=" * 40)
     
     for bone in test_bones:
         normalized = GTASANormalizer.normalize_bone_name(bone)
         is_official, suggestion = GTASANormalizer.validate_normalization(bone)
         
-        status = "✅" if is_official else "🔧"
+        status = "[OK]" if is_official else "[FIXED]"
         print(f"{status} '{bone}' → '{normalized}'")
     
-    print(f"\n📊 Total huesos oficiales: {len(GTASANormalizer.OFFICIAL_GTA_SA_BONES)}")
+    print(f"\nTotal huesos oficiales: {len(GTASANormalizer.OFFICIAL_GTA_SA_BONES)}")

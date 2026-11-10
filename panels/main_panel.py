@@ -3,14 +3,9 @@ Implementa la interfaz gráfica principal y los paneles secundarios del addon.
 """
 
 import bpy  # type: ignore
+import bpy.utils.previews  # type: ignore
 import os
 from bpy.types import Panel  # type: ignore
-
-# Importar operador de roll de piernas
-try:
-    from ..operators.leg_roll import UNIVERSALGTA_OT_apply_leg_roll
-except ImportError:
-    UNIVERSALGTA_OT_apply_leg_roll = None
 
 def safe_operator_button(layout, operator_id, text, icon='NONE', enabled=True):
     """Crea botón de operador solo si está disponible"""
@@ -419,7 +414,7 @@ class UNIVERSALGTA_PT_AdvancedMappingPanel(Panel):
                 return False, "target bone not found"
             
             return True, "valid"
-        except:
+        except Exception:
             return False, "error checking bones"
 
 class UNIVERSALGTA_PT_QuickActionsPanel(Panel):
@@ -677,8 +672,14 @@ classes = [
     UNIVERSALGTA_PT_NameAuthorPanel,
     UNIVERSALGTA_PT_UtilitiesPanel,
     UNIVERSALGTA_PT_InfoPanel,
-    UNIVERSALGTA_OT_apply_leg_roll,
 ]
+
+
+def release_previews():
+    global _avatar_previews
+    if _avatar_previews:
+        bpy.utils.previews.remove(_avatar_previews)
+        _avatar_previews = None
 
 def register():
     """Registrar paneles principales"""
@@ -688,11 +689,7 @@ def register():
 
 def unregister():
     """Desregistrar paneles principales"""
-    global _avatar_previews
-    if _avatar_previews:
-        bpy.utils.previews.remove(_avatar_previews)
-        _avatar_previews = None
-    
+    release_previews()
     for cls in reversed(classes):
         bpy.utils.unregister_class(cls)
     print("[PANELS] Paneles principales v2 desregistrados")
