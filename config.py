@@ -81,6 +81,12 @@ class UniversalGTASettings(PropertyGroup):
         default=False
     )
 
+    mantener_shapekeys: BoolProperty(
+        name="Mantener Shapekeys",
+        description="Aplica modificadores manteniendo los shapekeys intactos usando el algoritmo SKkeeper",
+        default=False
+    )
+
     jaw_movement: BoolProperty(
         name="¿Movimiento de mandibula?",
         description="Si está marcado, el hueso de mandíbula/boca se mapea al hueso 'Jaw' de GTA SA. "

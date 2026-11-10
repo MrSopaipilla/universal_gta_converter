@@ -164,12 +164,23 @@ class UNIVERSALGTA_PT_CreditsPanel(Panel):
         
         layout.separator()
         
+        libs_box = layout.box()
+        libs_box.label(text="Third-Party Algorithms", icon='PLUGIN')
+        libs_col = libs_box.column()
+        libs_col.scale_y = 0.9
+        libs_col.label(text="• SKkeeper by Johannes Rauch")
+        libs_col.label(text="  (Shapekey preservation algorithm)")
+        libs_col.label(text="  https://github.com/smokejohn/SKkeeper")
+        
+        layout.separator()
+        
         thanks_box = layout.box()
         thanks_box.label(text="Special Thanks", icon='HEART')
         thanks_col = thanks_box.column()
         thanks_col.scale_y = 0.9
         thanks_col.label(text="• GTA SA Modding Community")
         thanks_col.label(text="• Suscribers")
+        thanks_col.label(text="• Johannes Rauch (SKkeeper)")
         
         layout.separator()
         

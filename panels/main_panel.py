@@ -75,6 +75,30 @@ def get_avatar_icon(avatar_name):
         traceback.print_exc()
         return 0
 
+def get_logo_icon():
+    """Carga y retorna el icon_id del logo universal desde avatars/page/universal.png"""
+    addon_dir = os.path.dirname(os.path.dirname(__file__))
+    logo_path = os.path.join(addon_dir, "avatars", "page", "universal.png")
+    
+    if not os.path.exists(logo_path):
+        print(f"[LOGO] No se encuentra: {logo_path}")
+        return 0
+    
+    try:
+        previews = get_avatar_previews()
+        preview_key = "logo_universal"
+        
+        if preview_key not in previews:
+            previews.load(preview_key, logo_path, 'IMAGE')
+        
+        if preview_key in previews:
+            return previews[preview_key].icon_id
+        
+        return 0
+    except Exception as e:
+        print(f"[LOGO] Error cargando logo: {e}")
+        return 0
+
 def get_blender5_icon(icon_name):
     """Obtener icono compatible con Blender 5.0"""
     icon_mapping = {
@@ -139,6 +163,14 @@ class UNIVERSALGTA_PT_MainPanel(Panel):
         layout = self.layout
         settings = context.scene.universal_gta_settings
         
+        logo_icon = get_logo_icon()
+        if logo_icon:
+            logo_row = layout.row(align=True)
+            logo_row.alignment = 'CENTER'
+            logo_row.emboss = 'NONE'
+            logo_row.scale_y = 1.0
+            logo_row.template_icon(logo_icon, scale=10.0)
+        
         info_box = layout.box()
         info_box.label(text="Universal GTA SA Converter", icon=get_blender5_icon('ARMATURE_DATA'))
         info_box.label(text="v1.3", icon=get_blender5_icon('INFO'))
@@ -173,6 +205,9 @@ class UNIVERSALGTA_PT_MainPanel(Panel):
         preserve_row = preserve_box.row()
         preserve_row.prop(settings, "preserve_vertex_data", 
              text="Preservar Vertex Colors / Atributos")
+        shapekeys_row = preserve_box.row()
+        shapekeys_row.prop(settings, "mantener_shapekeys",
+             text="Mantener Shapekeys")
         jaw_row = preserve_box.row()
         jaw_row.prop(settings, "jaw_movement",
              text="¿Movimiento de mandibula?")
@@ -653,6 +688,11 @@ def register():
 
 def unregister():
     """Desregistrar paneles principales"""
+    global _avatar_previews
+    if _avatar_previews:
+        bpy.utils.previews.remove(_avatar_previews)
+        _avatar_previews = None
+    
     for cls in reversed(classes):
         bpy.utils.unregister_class(cls)
     print("[PANELS] Paneles principales v2 desregistrados")

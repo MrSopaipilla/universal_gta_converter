@@ -25,6 +25,7 @@ Addon para Blender 5.x. Detecta automáticamente el tipo de rig, mapea los hueso
 - **Soporte de dedos completo** — consolida los 5 dedos (con todos sus segmentos) en los 2 slots de dedo de GTA SA usando Merge
 - **Mappings manuales** — panel Advanced Mapping para editar, reordenar, agregar o guardar mapeos personalizados
 - **Preserva vertex colors y atributos** — opción para no perder datos de geometría durante la conversión
+- **Mantener Shapekeys** — aplica modificadores preservando los shapekeys intactos usando el algoritmo SKkeeper
 - **Soporte de mandíbula** — opción para mapear el hueso de mandíbula a `Jaw` o fusionarlo con `Head`
 - **Smart Bake (Rasterize)** — bake de materiales integrado directo al proceso de conversión
 
@@ -58,6 +59,28 @@ Si ningún perfil coincide, el detector heurístico toma el control y mapea dire
 
 ---
 
+## 🎭 Mantener Shapekeys
+
+El addon incluye la opción **"Mantener Shapekeys"** que preserva los shapekeys (blend shapes/morph targets) al aplicar modificadores durante la conversión.
+
+### ¿Cómo funciona?
+Utiliza el algoritmo **SKkeeper** para:
+1. Crear copias temporales de la malla para cada shapekey
+2. Aplicar modificadores a cada copia de forma individual
+3. Transferir los shapekeys procesados de vuelta a la malla final
+4. Preservar drivers y animaciones de shapekeys
+
+### ¿Cuándo usar esta opción?
+- Tu modelo tiene **expresiones faciales** en shapekeys
+- Tienes **correcciones de forma** para poses específicas
+- Necesitas mantener **morph targets** para animación
+
+### Limitaciones
+- No funciona con modificadores que cambian el conteo de vértices de forma impredecible (Decimate, Weld con thresholds altos)
+- Requiere que todos los shapekeys tengan el mismo número de vértices después de aplicar modificadores
+
+---
+
 ## ⚠️ Regla de orden de mappings
 
 Los constraints se aplican **de arriba hacia abajo** — el último en la lista "gana" la posición final del hueso target. El addon ordena automáticamente, pero si ajustas a mano:
@@ -73,6 +96,12 @@ Los constraints se aplican **de arriba hacia abajo** — el último en la lista 
 
 - **Desarrollador**: Yoshi Maincra
 - **Beta testers**: LenX, NyxxyGirl
+- **Algoritmo SKkeeper**: Johannes Rauch ([GitHub](https://github.com/smokejohn/SKkeeper))
+
+### Agradecimientos especiales
+- **Johannes Rauch** por el algoritmo SKkeeper (preservación de shapekeys)
+- **GTA SA Modding Community**
+- **Todos los suscriptores y usuarios del addon**
 
 **Versión**: 1.3 · **Compatibilidad**: Blender 5.0+
 

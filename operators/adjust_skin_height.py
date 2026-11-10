@@ -3,6 +3,40 @@ from bpy.props import FloatProperty
 from mathutils import Vector, Matrix
 
 
+def _has_pose_constraints(armature_obj):
+    if not armature_obj or armature_obj.type != 'ARMATURE':
+        return False
+    for pbone in armature_obj.pose.bones:
+        if len(pbone.constraints) > 0:
+            return True
+    return False
+
+
+def _bake_pose_and_clear_constraints(armature_obj):
+    if not armature_obj or armature_obj.type != 'ARMATURE':
+        return False
+    try:
+        bpy.ops.object.select_all(action='DESELECT')
+        armature_obj.select_set(True)
+        bpy.context.view_layer.objects.active = armature_obj
+        bpy.ops.object.mode_set(mode='POSE')
+        bpy.ops.pose.select_all(action='SELECT')
+        bpy.ops.pose.armature_apply(selected=False)
+        for pbone in armature_obj.pose.bones:
+            for con in list(pbone.constraints):
+                pbone.constraints.remove(con)
+        bpy.ops.object.mode_set(mode='OBJECT')
+        print(f"✅ Pose bakada y constraints eliminadas en: {armature_obj.name}")
+        return True
+    except Exception as e:
+        print(f"⚠️ Error bakando pose de {armature_obj.name}: {e}")
+        try:
+            bpy.ops.object.mode_set(mode='OBJECT')
+        except Exception:
+            pass
+        return False
+
+
 class UNIVERSALGTA_OT_adjust_skin_height(bpy.types.Operator):
     bl_idname = "universalgta.adjust_skin_height"
     bl_label = "Aplicar Altura"
@@ -249,6 +283,11 @@ class UNIVERSALGTA_OT_adjust_skin_height(bpy.types.Operator):
             for obj in objs_to_scale:
                 obj.matrix_world = scale_mat @ obj.matrix_world
 
+            # Bake pose and clear constraints on Rigify armatures before transforms
+            for obj in objs_to_scale:
+                if obj.type == 'ARMATURE' and _has_pose_constraints(obj):
+                    _bake_pose_and_clear_constraints(obj)
+
             for obj in objs_to_scale:
                 try:
                     context.view_layer.objects.active = obj
@@ -265,8 +304,13 @@ class UNIVERSALGTA_OT_adjust_skin_height(bpy.types.Operator):
                 pass
                 
             try:
-                bpy.ops.object.select_all(action='SELECT')
-                bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+                bpy.ops.object.select_all(action='DESELECT')
+                for obj in bpy.data.objects:
+                    obj.select_set(True)
+                selected = [o for o in bpy.data.objects if o.select_get()]
+                if selected:
+                    context.view_layer.objects.active = selected[-1]
+                    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
             except Exception as e:
                 self.report({'WARNING'}, f"Warning en transform_apply global: {e}")
                 

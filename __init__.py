@@ -1,11 +1,13 @@
 """
 Universal GTA SA Converter v1.3
 
+Third-party algorithms:
+- SKkeeper by Johannes Rauch (https://github.com/smokejohn/SKkeeper)
 """
 
 bl_info = {
     "name": "Universal to GTA SA Converter",
-    "author": "YoshiMaincra + Cursor AI",
+    "author": "YoshiMaincra + Cursor AI (SKkeeper algorithm by Johannes Rauch)",
     "version": (1, 3, 0),
     "blender": (5, 0, 0),
     "location": "View3D > Sidebar > Tool > Universal GTA",

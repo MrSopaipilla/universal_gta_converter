@@ -56,6 +56,47 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
                     except Exception as e:
                         print(f"   ⚠️ Error al borrar UV {name} en {obj.name}: {e}")
     
+    @staticmethod
+    def _has_pose_constraints(armature_obj):
+        """Check if an armature has pose bone constraints (e.g., Rigify rigs).
+        Applying transforms to such armatures breaks constraints and causes
+        bone contraction."""
+        if not armature_obj or armature_obj.type != 'ARMATURE':
+            return False
+        for pbone in armature_obj.pose.bones:
+            if len(pbone.constraints) > 0:
+                return True
+        return False
+
+    @staticmethod
+    def _bake_pose_and_clear_constraints(armature_obj):
+        """Bake current pose as rest pose and remove all pose bone constraints.
+        This allows applying transforms (including scale) safely on Rigify rigs
+        without bone contraction, since the DEF bones' positions are baked
+        into rest pose before constraints are removed."""
+        if not armature_obj or armature_obj.type != 'ARMATURE':
+            return False
+        try:
+            bpy.ops.object.select_all(action='DESELECT')
+            armature_obj.select_set(True)
+            bpy.context.view_layer.objects.active = armature_obj
+            bpy.ops.object.mode_set(mode='POSE')
+            bpy.ops.pose.select_all(action='SELECT')
+            bpy.ops.pose.armature_apply(selected=False)
+            for pbone in armature_obj.pose.bones:
+                for con in list(pbone.constraints):
+                    pbone.constraints.remove(con)
+            bpy.ops.object.mode_set(mode='OBJECT')
+            print(f"✅ Pose bakada y constraints eliminadas en: {armature_obj.name}")
+            return True
+        except Exception as e:
+            print(f"⚠️ Error bakando pose de {armature_obj.name}: {e}")
+            try:
+                bpy.ops.object.mode_set(mode='OBJECT')
+            except Exception:
+                pass
+            return False
+
     def execute(self, context):
         """Conversión a GTA SA"""
         
@@ -69,26 +110,36 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
             print(f"⚠️ Advertencia al limpiar datos huérfanos: {e}")
         
         # Aplicar todas las transformaciones a todos los objetos
+        # For Rigify armatures: bake pose as rest pose, clear constraints,
+        # then apply full transforms (including scale) safely
         print("🔧 Aplicando transformaciones a todos los objetos...")
         try:
-            # Deseleccionar todo primero
-            bpy.ops.object.select_all(action='DESELECT')
+            rigify_armatures = []
+            for obj in bpy.data.objects:
+                if obj.type == 'ARMATURE' and self._has_pose_constraints(obj):
+                    rigify_armatures.append(obj)
+                    continue
             
-            # Seleccionar todos los objetos
+            # Bake pose and clear constraints on Rigify armatures first
+            for arm in rigify_armatures:
+                self._bake_pose_and_clear_constraints(arm)
+            
+            # Now apply full transforms to ALL objects (including former Rigify armatures)
+            bpy.ops.object.select_all(action='DESELECT')
             for obj in bpy.data.objects:
                 obj.select_set(True)
             
-            # Hacer activo el último objeto seleccionado
-            if len(bpy.data.objects) > 0:
-                context.view_layer.objects.active = bpy.data.objects[-1]
+            selected = [o for o in bpy.data.objects if o.select_get()]
+            if selected:
+                context.view_layer.objects.active = selected[-1]
+                bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
             
-            # Aplicar rotación y escala
-            bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-            
-            # Deseleccionar todo de nuevo
             bpy.ops.object.select_all(action='DESELECT')
             
-            print("✅ Transformaciones aplicadas exitosamente")
+            if rigify_armatures:
+                print(f"✅ Transformaciones aplicadas ({len(rigify_armatures)} armature(s) Rigify con pose bakada)")
+            else:
+                print("✅ Transformaciones aplicadas exitosamente")
         except Exception as e:
             print(f"⚠️ Error al aplicar transformaciones: {e}")
             
@@ -549,10 +600,14 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
         """Aplicar transformaciones a todos los objetos (Universal mejorado)"""
         print("🔧 Aplicando transformaciones a todos los objetos...")
         
+        # Bake pose and clear constraints on Rigify armatures first
+        for obj in bpy.data.objects:
+            if obj.type == 'ARMATURE' and self._has_pose_constraints(obj):
+                self._bake_pose_and_clear_constraints(obj)
+        
         objects_to_transform = []
         for obj in bpy.data.objects:
             if obj.type in ['MESH', 'ARMATURE', 'EMPTY']:
-                # Verificar si necesita transformaciones
                 has_transforms = (
                     any(abs(x) > 0.001 for x in obj.location) or
                     any(abs(x) > 0.001 for x in obj.rotation_euler) or
@@ -828,14 +883,58 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
             print("⚠️ No hay mallas hijo para unir")
             return False
         
+        settings = bpy.context.scene.universal_gta_settings
+        mantener_shapekeys = getattr(settings, 'mantener_shapekeys', False)
+        
+        if mantener_shapekeys:
+            print("🎭 Modo 'Mantener Shapekeys' activado - aplicando SKkeeper a mallas individuales...")
+            from ..gta_conversion_utils import GTAConversionUtils
+            utils = GTAConversionUtils(debug=True)
+            
+            updated_meshes = []
+            for mesh in child_meshes:
+                mesh_name = mesh.name
+                if mesh.data.shape_keys and len(mesh.data.shape_keys.key_blocks) > 0:
+                    print(f"  🔹 Procesando shapekeys en '{mesh_name}' ({len(mesh.data.shape_keys.key_blocks)} shapekeys)...")
+                    success = utils.apply_modifiers_keep_shapekeys(mesh)
+                    if not success:
+                        print(f"  ⚠️ Error procesando shapekeys en '{mesh_name}', continuando...")
+                else:
+                    if mesh.modifiers:
+                        print(f"  ⚙️ Aplicando modificadores en '{mesh_name}' (sin shapekeys)...")
+                        bpy.ops.object.select_all(action='DESELECT')
+                        mesh.select_set(True)
+                        bpy.context.view_layer.objects.active = mesh
+                        for modifier in list(mesh.modifiers):
+                            try:
+                                bpy.ops.object.modifier_apply(modifier=modifier.name)
+                            except Exception as e:
+                                print(f"    ⚠️ Error aplicando modificador {modifier.name}: {e}")
+                
+                if mesh_name in bpy.data.objects:
+                    updated_meshes.append(bpy.data.objects[mesh_name])
+                else:
+                    print(f"  ⚠️ Objeto '{mesh_name}' ya no existe después del procesamiento, omitiendo...")
+            
+            child_meshes = updated_meshes
+        
         # Deseleccionar todo y seleccionar mallas hijo
         bpy.ops.object.select_all(action='DESELECT')
+        valid_meshes = []
         for mesh in child_meshes:
-            mesh.select_set(True)
-            print(f"  Seleccionada: {mesh.name}")
+            try:
+                mesh.select_set(True)
+                print(f"  Seleccionada: {mesh.name}")
+                valid_meshes.append(mesh)
+            except ReferenceError:
+                print(f"  ⚠️ Referencia inválida omitida durante selección")
+        
+        if not valid_meshes:
+            print("❌ No hay mallas válidas para unir")
+            return False
         
         # Establecer objeto activo y unir
-        bpy.context.view_layer.objects.active = child_meshes[0]
+        bpy.context.view_layer.objects.active = valid_meshes[0]
         bpy.ops.object.join()
         
         # Renombrar objeto unido
@@ -881,7 +980,12 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
         # ---------------------------------
         
         # Aplicar shapekeys
-        if self.merged_mesh.data.shape_keys:
+        settings = bpy.context.scene.universal_gta_settings
+        mantener_shapekeys = getattr(settings, 'mantener_shapekeys', False)
+        
+        if mantener_shapekeys and self.merged_mesh.data.shape_keys:
+            print("🎭 Mantener Shapekeys activado - preservando shapekeys en malla unida")
+        elif self.merged_mesh.data.shape_keys:
             try:
                 bpy.ops.object.shape_key_remove(all=True, apply_mix=True)
                 print("✅ Shapekeys aplicados y removidos")
@@ -1403,7 +1507,6 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
         self.target_armature.select_set(True)
         
         # --- FIXED: FORCE SINGLE USER AGAIN ---
-        # Ensure single user before applying transforms
         bpy.context.view_layer.objects.active = self.merged_mesh
         try:
              bpy.ops.object.make_single_user(type='SELECTED_OBJECTS', object=True, obdata=True)
@@ -1411,12 +1514,7 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
              pass
         # --------------------------------------
 
-        # Asegurar que el armature target también tenga transformaciones aplicadas si es necesario
-        # (Aunque usualmente ya debería tenerlas)
-        
         bpy.context.view_layer.objects.active = self.merged_mesh
-        bpy.context.view_layer.objects.active = self.merged_mesh
-        
         bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
         
         print("✅ Transformaciones finales aplicadas")

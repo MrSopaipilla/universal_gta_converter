@@ -5,6 +5,10 @@ GTA Conversion Utils - Enhanced & Refactored Edition
 Utilidades profesionales y refactorizadas para la conversión de modelos
 de GTA San Andreas. Este script consolida la lógica duplicada, mejora la
 robustez y sigue las mejores prácticas para el scripting en Blender.
+
+Third-party algorithms:
+- SKkeeper algorithm by Johannes Rauch (https://github.com/smokejohn/SKkeeper)
+  Used for preserving shapekeys when applying modifiers. GPL-3.0 License.
 """
 
 import bpy
@@ -105,6 +109,160 @@ class GTAConversionUtils:
             
         return cleanup_performed
 
+    def _skkeeper_copy_object(self, obj: bpy.types.Object) -> bpy.types.Object:
+        """Creates a copy of the object with its data (SKkeeper algorithm)
+        
+        Credits: SKkeeper by Johannes Rauch
+        https://github.com/smokejohn/SKkeeper
+        """
+        copy_obj = obj.copy()
+        copy_obj.data = obj.data.copy()
+        bpy.context.collection.objects.link(copy_obj)
+        return copy_obj
+    
+    def _skkeeper_apply_shapekey(self, obj: bpy.types.Object, sk_keep: int) -> None:
+        """Deletes all shapekeys except the one with the given index, then applies it"""
+        if not obj.data.shape_keys:
+            return
+        
+        shapekeys = obj.data.shape_keys.key_blocks
+        
+        if sk_keep < 0 or sk_keep >= len(shapekeys):
+            return
+        
+        for i in reversed(range(len(shapekeys))):
+            if i != sk_keep:
+                obj.shape_key_remove(shapekeys[i])
+        
+        if len(shapekeys) > 0:
+            obj.shape_key_remove(shapekeys[0])
+    
+    def _skkeeper_apply_modifiers(self, obj: bpy.types.Object) -> None:
+        """Applies all modifiers using convert to mesh (SKkeeper algorithm)"""
+        modifiers = obj.modifiers
+        for modifier in modifiers:
+            if modifier.type == 'SUBSURF':
+                modifier.show_only_control_edges = False
+        
+        for o in bpy.context.scene.objects:
+            o.select_set(False)
+        
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+        
+        bpy.ops.object.convert(target='MESH')
+    
+    def _skkeeper_add_objs_shapekeys(self, destination: bpy.types.Object, sources: List[bpy.types.Object]) -> None:
+        """Adds source objects as shapekeys to the destination object"""
+        for o in bpy.context.scene.objects:
+            o.select_set(False)
+        
+        for src in sources:
+            src.select_set(True)
+        
+        bpy.context.view_layer.objects.active = destination
+        bpy.ops.object.join_shapes()
+    
+    def apply_modifiers_keep_shapekeys(self, mesh_obj: bpy.types.Object) -> bool:
+        """
+        Applies modifiers while preserving shapekeys using SKkeeper algorithm.
+        
+        Credits: Based on SKkeeper addon by Johannes Rauch
+        https://github.com/smokejohn/SKkeeper
+        License: GPL-3.0
+        
+        Returns True if successful, False otherwise.
+        """
+        if not mesh_obj or mesh_obj.type != 'MESH':
+            self.log("❌ Invalid mesh object for SKkeeper algorithm", "ERROR")
+            return False
+        
+        has_shapekeys = mesh_obj.data.shape_keys is not None and len(
+            mesh_obj.data.shape_keys.key_blocks) > 0
+        
+        if not has_shapekeys:
+            self.log("No shapekeys found, applying modifiers directly...")
+            self._skkeeper_apply_modifiers(mesh_obj)
+            return True
+        
+        self.log(f"Aplicando modificadores con SKkeeper en '{mesh_obj.name}'...")
+        
+        shapekey_names = [
+            block.name for block in mesh_obj.data.shape_keys.key_blocks]
+        
+        receiver = self._skkeeper_copy_object(mesh_obj)
+        receiver.name = "shapekey_receiver"
+        self._skkeeper_apply_shapekey(receiver, 0)
+        self._skkeeper_apply_modifiers(receiver)
+        
+        num_shapekeys = len(mesh_obj.data.shape_keys.key_blocks)
+        
+        self.log(f"Procesando {num_shapekeys - 1} shapekeys...")
+        
+        for shapekey_index in range(1, num_shapekeys):
+            self.log(f"  Procesando shapekey {shapekey_index}: {shapekey_names[shapekey_index]}")
+            
+            shapekey_obj = self._skkeeper_copy_object(mesh_obj)
+            self._skkeeper_apply_shapekey(shapekey_obj, shapekey_index)
+            self._skkeeper_apply_modifiers(shapekey_obj)
+            
+            self._skkeeper_add_objs_shapekeys(receiver, [shapekey_obj])
+            
+            if receiver.data.shape_keys is None:
+                error_msg = (f"❌ IMPOSIBLE TRANSFERIR SHAPEKEY {shapekey_index} '{shapekey_names[shapekey_index]}'\n"
+                           "El shapekey no tiene el mismo número de vértices que la base después de aplicar modificadores.\n"
+                           "Esto probablemente se debe a un modificador problemático (Decimate, Weld).")
+                self.log(error_msg, "ERROR")
+                bpy.data.objects.remove(receiver, do_unlink=True)
+                return False
+            
+            num_transferred_keys = len(receiver.data.shape_keys.key_blocks) - 1
+            if num_transferred_keys != shapekey_index:
+                error_msg = (f"❌ IMPOSIBLE TRANSFERIR SHAPEKEY {shapekey_index} '{shapekey_names[shapekey_index]}'\n"
+                           "El shapekey no tiene el mismo número de vértices que la base.")
+                self.log(error_msg, "ERROR")
+                bpy.data.objects.remove(receiver, do_unlink=True)
+                return False
+            
+            receiver.data.shape_keys.key_blocks[shapekey_index].name = shapekey_names[shapekey_index]
+            
+            mesh_data = shapekey_obj.data
+            bpy.data.objects.remove(shapekey_obj, do_unlink=True)
+            bpy.data.meshes.remove(mesh_data)
+        
+        orig_name = mesh_obj.name
+        orig_data = mesh_obj.data
+        
+        children_to_reparent = [child for child in mesh_obj.children]
+        
+        receiver.location = mesh_obj.location.copy()
+        receiver.rotation_euler = mesh_obj.rotation_euler.copy()
+        receiver.scale = mesh_obj.scale.copy()
+        
+        if orig_data.shape_keys and orig_data.shape_keys.animation_data is not None:
+            receiver.data.shape_keys.animation_data_create()
+            for orig_driver in orig_data.shape_keys.animation_data.drivers:
+                receiver.data.shape_keys.animation_data.drivers.from_existing(
+                    src_driver=orig_driver)
+            
+            for fcurve in receiver.data.shape_keys.animation_data.drivers:
+                for variable in fcurve.driver.variables:
+                    for target in variable.targets:
+                        if target.id == mesh_obj:
+                            target.id = receiver
+        
+        bpy.data.objects.remove(mesh_obj, do_unlink=True)
+        bpy.data.meshes.remove(orig_data)
+        
+        receiver.name = orig_name
+        
+        for child in children_to_reparent:
+            child.parent = receiver
+            self.log(f"  ✅ Re-parentado '{child.name}' al nuevo mesh")
+        
+        self.log(f"✅ Modificadores aplicados con shapekeys preservados en '{receiver.name}'")
+        return True
+
     def auto_cleanup_post_conversion_with_parent(self, settings, target_armature: bpy.types.Object) -> bool:
         """
         Convierte la malla principal a geometría visual y purga datos huérfanos.
@@ -125,26 +283,46 @@ class GTAConversionUtils:
         original_selected = bpy.context.selected_objects[:]
         
         try:
-            # Para la operación 'convert', el objeto debe estar seleccionado y activo
-            bpy.ops.object.select_all(action='DESELECT')
-            mesh_obj.select_set(True)
-            bpy.context.view_layer.objects.active = mesh_obj
+            mantener_shapekeys = getattr(settings, 'mantener_shapekeys', False)
             
-            self.log(f"Convirtiendo '{mesh_obj.name}' a malla (Visual Geometry to Mesh)...")
-            bpy.ops.object.convert(target='MESH')
-            self.log("✅ Malla convertida (modificadores aplicados).")
+            if mantener_shapekeys:
+                has_shapekeys = mesh_obj.data.shape_keys is not None and len(mesh_obj.data.shape_keys.key_blocks) > 0
+                has_modifiers = len(mesh_obj.modifiers) > 0
+                
+                if has_shapekeys and has_modifiers:
+                    self.log("🔹 Modo 'Mantener Shapekeys' activado - usando algoritmo SKkeeper...")
+                    success = self.apply_modifiers_keep_shapekeys(mesh_obj)
+                    if not success:
+                        self.log("❌ Error al aplicar modificadores con SKkeeper", "ERROR")
+                        return False
+                    mesh_obj = bpy.data.objects.get(self.TARGET_MESH_NAME)
+                elif has_modifiers:
+                    self.log("🔹 Sin shapekeys - aplicando modificadores directamente...")
+                    bpy.ops.object.select_all(action='DESELECT')
+                    mesh_obj.select_set(True)
+                    bpy.context.view_layer.objects.active = mesh_obj
+                    bpy.ops.object.convert(target='MESH')
+                    self.log("✅ Malla convertida (modificadores aplicados).")
+                else:
+                    self.log("🔹 Mantener Shapekeys: no hay modificadores pendientes, omitiendo...")
+            else:
+                bpy.ops.object.select_all(action='DESELECT')
+                mesh_obj.select_set(True)
+                bpy.context.view_layer.objects.active = mesh_obj
+                
+                self.log(f"Convirtiendo '{mesh_obj.name}' a malla (Visual Geometry to Mesh)...")
+                bpy.ops.object.convert(target='MESH')
+                self.log("✅ Malla convertida (modificadores aplicados).")
 
         except Exception as e:
             self.log(f"❌ Error al convertir la malla: {e}", "ERROR")
             return False
         finally:
-            # Restaurar selección original
             bpy.ops.object.select_all(action='DESELECT')
             for obj in original_selected:
                 obj.select_set(True)
             bpy.context.view_layer.objects.active = original_active
 
-        # Purgar datos huérfanos 3 veces para una limpieza profunda
         self.log("Purgando datos huérfanos (3 pasadas)...")
         for i in range(3):
             self.log(f"  -> Pasada de purga {i + 1}/3")
