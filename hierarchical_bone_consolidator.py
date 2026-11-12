@@ -238,7 +238,7 @@ class HierarchicalIntelligentConsolidator:
         # its vertex group will be dropped during cleanup and the mesh region
         # driven by that bone ends up with no weights.
         excluded_keywords = {
-            "jiggle", "jingle", "helper", "hlp",
+            "helper", "hlp",
             "ctrl", "control", "ik", "pole", "target", "end",
             "attach", "prop", "tag", "slot", "socket",
             "latt", "lattice", "custom",
@@ -336,6 +336,19 @@ class HierarchicalIntelligentConsolidator:
                 'method': 'finger_consolidated',
                 'inherited_from': source_node.bone_name,
                 'weight': 0.9,
+                'depth': 1
+            }
+            return 'sibling_inherited'
+        
+        # REGLA ESPECIAL: accesorios laterales (hombreras, rodilleras)
+        accessory_mapping = self._find_accessory_mapping(bone_name)
+        if accessory_mapping:
+            target, method = accessory_mapping
+            self.consolidated_mappings[bone_name] = target
+            self.mapping_metadata[bone_name] = {
+                'method': method,
+                'inherited_from': bone_name,
+                'weight': 0.85,
                 'depth': 1
             }
             return 'sibling_inherited'
@@ -548,6 +561,35 @@ class HierarchicalIntelligentConsolidator:
 
         return None
     
+    _ACCESSORY_TARGETS = {
+        'shoulderpad': 'UpperArm',
+        'shoulder_pad': 'UpperArm',
+        'kneepad': 'Calf',
+        'knee_pad': 'Calf',
+    }
+
+    def _find_accessory_mapping(self, bone_name: str) -> Optional[Tuple[str, str]]:
+        """Mapear accesorios laterales al hueso GTA SA que los arrastra.
+
+        Hombreras -> UpperArm y rodilleras -> Calf. Sin regla propia, la
+        herencia jerarquica las enviaria a Spine/Thigh y flotarian al animar.
+        """
+        lower = bone_name.lower()
+        keyword = next((k for k in self._ACCESSORY_TARGETS if k in lower), None)
+        if not keyword:
+            return None
+
+        side = None
+        if re.search(r'(?:^|[\s._\-])l(?:eft)?(?:[\s._\-]|$)', lower):
+            side = 'L'
+        elif re.search(r'(?:^|[\s._\-])r(?:ight)?(?:[\s._\-]|$)', lower):
+            side = 'R'
+        if not side:
+            return None
+
+        return (f" {side} {self._ACCESSORY_TARGETS[keyword]}",
+                f'accessory_{keyword}')
+
     def _find_sibling_mapping(self, node: HierarchyNode) -> Optional[Tuple[str, HierarchyNode]]:
         """
         Encontrar hermano mapeado (mismo padre).
