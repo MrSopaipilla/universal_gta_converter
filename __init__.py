@@ -1,5 +1,5 @@
 """
-Universal GTA SA Converter v1.3
+Universal GTA SA Converter v1.5
 
 Third-party algorithms:
 - SKkeeper by Johannes Rauch (https://github.com/smokejohn/SKkeeper)
@@ -7,8 +7,8 @@ Third-party algorithms:
 
 bl_info = {
     "name": "Universal to GTA SA Converter",
-    "author": "YoshiMaincra + Cursor AI (SKkeeper algorithm by Johannes Rauch)",
-    "version": (1, 3, 0),
+    "author": "YoshiMaincra + Devin (SKkeeper algorithm by Johannes Rauch)",
+    "version": (1, 5, 0),
     "blender": (5, 0, 0),
     "location": "View3D > Sidebar > Tool > Universal GTA",
     "description": "Convierte armatures personalizados a GTA SA con Smart Auto-Detect inteligente (Mixamo, Source/SFM, etc.), sistema de auto-corrección mejorado y herramientas avanzadas. Compatible con Blender 5.0 y 5.0.1 (Recomendada)",
@@ -16,9 +16,69 @@ bl_info = {
 }
 
 import bpy
-from bpy.props import PointerProperty, FloatProperty
+from bpy.props import PointerProperty, FloatProperty, BoolProperty, EnumProperty
 
 CUSTOM_SCENE_PROPERTIES = ("gta_arm_angle", "gta_leg_roll_angle", "gta_skin_height")
+
+ADDON_ID = "yoshimaincra_universal_gta_converter"
+
+
+def _redraw_view3d(self, context):
+    screen = getattr(context, "screen", None)
+    if screen is None:
+        return
+    for area in screen.areas:
+        if area.type == "VIEW_3D":
+            area.tag_redraw()
+
+
+class UniversalGTAPreferences(bpy.types.AddonPreferences):
+    bl_idname = ADDON_ID
+
+    classic_panel: BoolProperty(
+        name="Classic Panel",
+        default=False,
+        description="Use the sidebar panel instead of the viewport card",
+        update=_redraw_view3d,
+    )
+    language: EnumProperty(
+        name="Language",
+        default='EN',
+        description="Language used for the viewport card tooltips",
+        items=(
+            ('ES', "Spanish", "Español"),
+            ('EN', "English", "English"),
+            ('PT', "Portuguese", "Português"),
+            ('RU', "Russian", "Русский"),
+        ),
+        update=_redraw_view3d,
+    )
+
+    def draw(self, context):
+        layout = self.layout
+        layout.prop(self, "language")
+        layout.prop(self, "classic_panel")
+
+
+class UNIVERSALGTA_OT_ui_switch(bpy.types.Operator):
+    """Move between the viewport card and the classic side panel."""
+
+    bl_idname = "universalgta.ui_switch"
+    bl_label = "Switch Interface"
+    bl_options = {"INTERNAL"}
+
+    classic: BoolProperty(default=False)
+
+    def execute(self, context):
+        try:
+            prefs = context.preferences.addons[ADDON_ID].preferences
+        except Exception:
+            return {"CANCELLED"}
+        prefs.classic_panel = self.classic
+        for area in context.screen.areas:
+            if area.type == "VIEW_3D":
+                area.tag_redraw()
+        return {"FINISHED"}
 
 
 def register_custom_properties():
@@ -442,6 +502,8 @@ else:
     
     # ORDEN CRÍTICO: PropertyGroups primero
     all_classes = [
+        UniversalGTAPreferences,
+        UNIVERSALGTA_OT_ui_switch,
         BoneMappingItem,
         UniversalGTASettings,
         TextureExporterProperties,
@@ -549,14 +611,28 @@ else:
             except Exception as e:
                 print(f"[ADDON] [ERROR] No se pudo registrar texture_exporter_props: {e}")
 
+        # Viewport card (overlay UI estilo Smart Remesh, acento verde neon)
+        try:
+            from .utils import neon_card
+            neon_card.register()
+        except Exception as e:
+            print(f"[ADDON] [WARN] Neon card no disponible: {e}")
+
         if registered_count > 0:
-            print("[ADDON] Universal GTA Converter v1.3 cargado correctamente.")
+            print("[ADDON] Universal GTA Converter v1.5 cargado correctamente.")
 
 
     def unregister():
         """Desregistra todas las clases del addon EN ORDEN INVERSO"""
-        print("[ADDON] Desregistrando Universal GTA Converter v1.3...")
-        
+        print("[ADDON] Desregistrando Universal GTA Converter v1.5...")
+
+        # Bajar la card del viewport antes de tocar clases o timers
+        try:
+            from .utils import neon_card
+            neon_card.unregister()
+        except Exception:
+            pass
+
         # Desregistrar previews de avatares
         try:
             from .panels.credits import unregister as credits_unregister
@@ -610,7 +686,7 @@ else:
                 pass
         
         if failed_count == 0:
-            print("[ADDON] [OK] Universal GTA Converter v1.3 desregistrado correctamente")
+            print("[ADDON] [OK] Universal GTA Converter v1.5 desregistrado correctamente")
         else:
             print(f"[ADDON] [WARNING] Desregistrado con {failed_count} errores menores")
 

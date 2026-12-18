@@ -1159,6 +1159,28 @@ def _trace_nearest_image_to_base_color(principled):
     return None, chain_nodes
 
 
+def _trace_image_from_socket(socket):
+    """BFS desde un socket hacia atrás hasta el primer TEX_IMAGE con imagen."""
+    if socket is None or not socket.is_linked:
+        return None
+    visited = set()
+    stack = [link.from_node for link in socket.links]
+    while stack:
+        node = stack.pop(0)
+        if node in visited:
+            continue
+        visited.add(node)
+        if getattr(node, 'type', '') == 'TEX_IMAGE' and getattr(node, 'image', None):
+            return node
+        try:
+            for inp in getattr(node, 'inputs', []):
+                for link in inp.links:
+                    stack.append(link.from_node)
+        except Exception:
+            pass
+    return None
+
+
 def _get_output_node(material):
     try:
         for n in material.node_tree.nodes:
@@ -1263,33 +1285,28 @@ def _simplify_to_nearest_image(material, principled) -> bool:
             output_node = nodes.new('ShaderNodeOutputMaterial')
             output_node.location = (300, 300)
 
-        # 1. Intentar buscar imagen (Estrategia Standard)
+        # 1. Buscar la textura difusa real:
+        # Base Color -> BFS desde el Surface del Output -> fuerza bruta
         image_node, chain_nodes = _trace_nearest_image_to_base_color(principled)
-        
-        # 1.5 Estrategia MMD/Compleja (Si standard falló)
         if not image_node:
-            # Buscar qué hay conectado al Output
-            if output_node.inputs['Surface'].is_linked:
-                surface_node = output_node.inputs['Surface'].links[0].from_node
-                if surface_node != principled:
-                    # Es un grupo o shader extraño. Buscar imagen ahí.
-                    # Búsqueda simple de inputs
-                    for inp in surface_node.inputs:
-                        if inp.is_linked:
-                            src = inp.links[0].from_node
-                            if src.type == 'TEX_IMAGE':
-                                image_node = src
-                                break
-                    
-                    # Búsqueda fuerza bruta si falla (primera imagen visible que parezca difusa)
-                    if not image_node:
-                        for n in nodes:
-                            if n.type == 'TEX_IMAGE' and n.image:
-                                # Filtros simples
-                                name_lower = n.image.name.lower()
-                                if 'nm' not in name_lower and 'norm' not in name_lower and 'spec' not in name_lower:
-                                    image_node = n
-                                    break
+            image_node = _trace_image_from_socket(
+                output_node.inputs.get('Surface'))
+        if not image_node:
+            for n in nodes:
+                if n.type == 'TEX_IMAGE' and n.image:
+                    name_lower = n.image.name.lower()
+                    if ('nm' not in name_lower and 'norm' not in name_lower
+                            and 'spec' not in name_lower):
+                        image_node = n
+                        break
+
+        # Sin Principled (shaders custom tipo toon/MMD): solo se reconstruye
+        # si existe una textura real que usar como difusa
+        if principled is None:
+            if not image_node:
+                return False
+            principled = nodes.new('ShaderNodeBsdfPrincipled')
+            principled.location = (0, 300)
         
         target_node = None
         
@@ -1319,6 +1336,18 @@ def _simplify_to_nearest_image(material, principled) -> bool:
                    return False # ABORTAR LIMPIEZA para no romper
             else:
                  pass # Color directo preservado
+
+        # Specular siempre a 0 (GTA SA no usa specular)
+        try:
+            spec_input = principled.inputs.get('Specular IOR Level')
+            if spec_input is None:
+                spec_input = principled.inputs.get('Specular')
+            if spec_input is not None:
+                while spec_input.is_linked:
+                    links.remove(spec_input.links[0])
+                spec_input.default_value = 0.0
+        except Exception:
+            pass
 
         # 3. Limpieza de nodos basura
         # Mantener Principled, Output y el target_node (si existe)

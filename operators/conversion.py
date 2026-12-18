@@ -105,6 +105,15 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
         """Conversión a GTA SA"""
         settings = getattr(context.scene, 'universal_gta_settings', None)
 
+        if (settings and settings.source_armature and settings.target_armature
+                and not any(m.enabled and m.source_bone and m.target_bone
+                            for m in settings.bone_mappings)):
+            print("[INFO] No enabled mappings: running Smart Auto-Detect before converting...")
+            try:
+                bpy.ops.universalgta.smart_auto_detect()
+            except Exception as e:
+                print(f"[WARN] Smart Auto-Detect failed before conversion: {e}")
+
         validation_error = self.validate_inputs(context, settings)
         if validation_error:
             self.report({'ERROR'}, validation_error)
@@ -566,7 +575,10 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
         """Aplicar transformaciones a todos los objetos (Universal mejorado)"""
         print("Aplicando transformaciones a todos los objetos...")
         
-        scene_objects = [obj for obj in bpy.context.view_layer.objects if not obj.library]
+        # La view layer puede contener slots stale (None) justo después de
+        # borrar objetos con bpy.data.objects.remove; filtrarlos
+        scene_objects = [obj for obj in bpy.context.view_layer.objects
+                         if obj is not None and not obj.library]
 
         # Bake pose and clear constraints on Rigify armatures first
         for obj in scene_objects:
@@ -642,9 +654,8 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
                 
                 try:
                     principled = _find_principled(material)
-                    if principled:
-                        if _simplify_to_nearest_image(material, principled):
-                            materials_processed += 1
+                    if _simplify_to_nearest_image(material, principled):
+                        materials_processed += 1
                 except Exception as e:
                     print(f"[WARN] Error limpiando material {material.name}: {e}")
                     
@@ -692,6 +703,27 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
         
         for mesh_obj in mesh_children:
             mesh_data = mesh_obj.data
+            uv_layers = mesh_data.uv_layers
+
+            # Con varios UV maps, quedarse solo con el activo visualmente;
+            # si no, al unir mallas Blender puede conservar el incorrecto
+            if len(uv_layers) > 1:
+                # El correcto es el activo visualmente (icono de cámara =
+                # el que se usa para render/preview), luego el seleccionado
+                survivor = next((u for u in uv_layers if u.active_render),
+                                None)
+                if survivor is None:
+                    survivor = uv_layers.active
+                if survivor is None:
+                    survivor = uv_layers[0]
+                dropped = [u.name for u in uv_layers if u != survivor]
+                for name in dropped:
+                    uv = uv_layers.get(name)
+                    if uv is not None:
+                        uv_layers.remove(uv)
+                print(f"  '{mesh_obj.name}': UV activo '{survivor.name}', "
+                      f"descartados: {dropped}")
+
             for uv_layer in mesh_data.uv_layers:
                 if uv_layer.name != "Float2":
                     print(f"  UV '{uv_layer.name}' -> 'Float2' en '{mesh_obj.name}'")
@@ -1008,6 +1040,11 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
 
         self.finger_sources = collect_finger_sources(settings.bone_mappings, source_bones)
 
+        # Agrupar sources por target: un solo constraint por hueso GTA.
+        # Si varios sources mapean al mismo target (rigs con segmentos
+        # divididos tipo DEF-x / DEF-x.001), gana el que sea ancestro de
+        # los demas: su head esta en la articulacion, no a mitad del hueso.
+        per_target = {}
         for mapping in settings.bone_mappings:
             if not mapping.enabled or not mapping.source_bone or not mapping.target_bone:
                 continue
@@ -1033,6 +1070,18 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
             if source_bone not in source_bones or target_bone not in target_bones:
                 continue
 
+            per_target.setdefault(target_bone, []).append(source_bone)
+
+        def pick_driver(names):
+            for name in names:
+                bone = source_bones[name]
+                if all(other == name or bone in source_bones[other].parent_recursive
+                       for other in names):
+                    return name
+            return names[0]
+
+        for target_bone, names in per_target.items():
+            source_bone = pick_driver(names)
             target_pose_bone = target_pose_bones[target_bone]
 
             # Limpiar constraints existentes que apuntan al source armature
@@ -1547,6 +1596,12 @@ class UNIVERSALGTA_OT_execute_conversion(Operator):
                 print(f"[OK] Empty padre eliminado")
             except Exception as e:
                 print(f"[WARN] No se pudo eliminar el Empty padre: {e}")
+
+            # Actualizar la view layer para que no queden referencias stale
+            try:
+                bpy.context.view_layer.update()
+            except Exception:
+                pass
                 
             print("[OK] Jerarquía MMD limpiada. Armature aislado y desbloqueado.")
         else:

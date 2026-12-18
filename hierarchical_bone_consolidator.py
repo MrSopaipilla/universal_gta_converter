@@ -247,6 +247,7 @@ class HierarchicalIntelligentConsolidator:
             "light", "root_motion",
             "bendy", "b_bone", "stretch",
             "proxy", "driver", "action",
+            "tweak", "widget", "drv", "vis",
         }
         
         # Check if any excluded keyword appears as a distinct token
@@ -261,6 +262,43 @@ class HierarchicalIntelligentConsolidator:
         
         return False
     
+    @staticmethod
+    def _bone_side(name: str) -> Optional[str]:
+        """Detectar lado del hueso (.L/.R, left/right)."""
+        lower = name.lower()
+        if re.search(r'(?:^|[\s._\-])l(?:eft)?(?:[\s._\-]|$)', lower):
+            return 'L'
+        if re.search(r'(?:^|[\s._\-])r(?:ight)?(?:[\s._\-]|$)', lower):
+            return 'R'
+        return None
+
+    @staticmethod
+    def _target_side(target: str) -> Optional[str]:
+        """Detectar lado del target GTA (' L Thigh', 'Bip01 L Clavicle', 'L Finger01')."""
+        for tok in re.split(r'[\s]+', target.strip()):
+            if tok in ('L', 'R'):
+                return tok
+        return None
+
+    def _apply_side(self, source_name: str, target: str) -> str:
+        """Corregir el lado del target heredado para que coincida con el source.
+
+        Sin esto, un hueso '.R' podia heredar ' L Thigh' de un hermano o
+        ancestro '.L' y sus pesos acababan en el lado contrario.
+        """
+        s_side = self._bone_side(source_name)
+        if not s_side:
+            return target
+        t_side = self._target_side(target)
+        if not t_side or t_side == s_side:
+            return target
+        mirrored = re.sub(r'\b' + t_side + r'\b', s_side, target, count=1)
+        # Solo espejar si el hueso espejado existe realmente en el target
+        if self.target_armature and self.target_armature.data:
+            if mirrored not in self.target_armature.data.bones:
+                return target
+        return mirrored
+
     def consolidate(self) -> Dict[str, str]:
         """
         Ejecutar consolidación PURAMENTE JERÁRQUICA
@@ -359,6 +397,7 @@ class HierarchicalIntelligentConsolidator:
                 ancestor_mapping = self._find_mapped_ancestor(node)
                 if ancestor_mapping:
                     target, ancestor, distance = ancestor_mapping
+                    target = self._apply_side(bone_name, target)
                     self.consolidated_mappings[bone_name] = target
                     self.mapping_metadata[bone_name] = {
                         'method': 'leaf_inherited',
@@ -374,6 +413,7 @@ class HierarchicalIntelligentConsolidator:
             linear_ancestor = self._find_linear_mapped_ancestor(node)
             if linear_ancestor:
                 target, ancestor, distance = linear_ancestor
+                target = self._apply_side(bone_name, target)
                 self.consolidated_mappings[bone_name] = target
                 self.mapping_metadata[bone_name] = {
                     'method': 'linear_inherited',
@@ -390,6 +430,7 @@ class HierarchicalIntelligentConsolidator:
             sibling_mapping = self._find_sibling_mapping(node)
             if sibling_mapping:
                 target, sibling = sibling_mapping
+                target = self._apply_side(bone_name, target)
                 self.consolidated_mappings[bone_name] = target
                 self.mapping_metadata[bone_name] = {
                     'method': 'sibling_inherited',
@@ -406,6 +447,7 @@ class HierarchicalIntelligentConsolidator:
             target, ancestor, distance = ancestor_mapping
             
             if distance <= self.max_inheritance_depth:
+                target = self._apply_side(bone_name, target)
                 self.consolidated_mappings[bone_name] = target
                 self.mapping_metadata[bone_name] = {
                     'method': 'ancestor_inherited',
@@ -813,10 +855,9 @@ class UNIVERSALGTA_OT_consolidate_bone_mappings(Operator):
                 # Guardar para agregar después (al inicio)
                 new_mappings_to_add.append(mapping_data)
         
-        # Agregar nuevos mappings AL INICIO de la lista (arriba del todo)
-        # Los agregamos en orden inverso para que queden en el orden correcto
-        for mapping_data in reversed(new_mappings_to_add):
-            # Crear nuevo mapping al final primero
+        # Agregar nuevos mappings al final; el sort de precedencia los
+        # reposiciona (Twist -> Jingle -> Duplicados -> Principales)
+        for mapping_data in new_mappings_to_add:
             new_mapping = settings.bone_mappings.add()
             new_mapping.source_bone = mapping_data['source_bone']
             new_mapping.target_bone = mapping_data['target_bone']
@@ -824,16 +865,15 @@ class UNIVERSALGTA_OT_consolidate_bone_mappings(Operator):
             new_mapping.detection_method = mapping_data['detection_method']
             new_mapping.enabled = True
             new_mapping.is_consolidated = mapping_data.get('is_consolidated', False)
-            
-            # Moverlo al inicio (índice 0)
-            # Obtenemos el índice actual (último)
-            current_index = len(settings.bone_mappings) - 1
-            
-            # Moverlo al principio
-            while current_index > 0:
-                settings.bone_mappings.move(current_index, current_index - 1)
-                current_index -= 1
-        
+
+        # El último de la lista gana el COPY_LOCATION: re-ordenar para que
+        # los huesos principales queden al final (padres antes que hijos)
+        try:
+            from .utils.bone_sorting import sort_bone_mappings_in_place
+            sort_bone_mappings_in_place(settings)
+        except Exception as e:
+            print(f"[WARN] Error al ordenar mappings de huesos: {e}")
+
         new_count = len(new_mappings_to_add)
         
         if new_count > 0:

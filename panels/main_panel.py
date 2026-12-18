@@ -1,4 +1,4 @@
-"""Panel principal para Universal GTA SA Converter v1.3.
+"""Panel principal para Universal GTA SA Converter v1.5.
 Implementa la interfaz gráfica principal y los paneles secundarios del addon.
 """
 
@@ -6,6 +6,15 @@ import bpy  # type: ignore
 import bpy.utils.previews  # type: ignore
 import os
 from bpy.types import Panel  # type: ignore
+
+def card_mode(context):
+    """True cuando la UI activa es la viewport card (no el panel clasico)."""
+    try:
+        prefs = context.preferences.addons[
+            "yoshimaincra_universal_gta_converter"].preferences
+        return not prefs.classic_panel
+    except Exception:
+        return False
 
 def safe_operator_button(layout, operator_id, text, icon='NONE', enabled=True):
     """Crea botón de operador solo si está disponible"""
@@ -71,7 +80,7 @@ def get_avatar_icon(avatar_name):
         return 0
 
 def get_logo_icon():
-    """Carga y retorna el icon_id del logo universal desde avatars/page/universal.png"""
+    """Carga y retorna el icon_id del logo universal desde avatars/page/"""
     addon_dir = os.path.dirname(os.path.dirname(__file__))
     logo_path = os.path.join(addon_dir, "avatars", "page", "universal.png")
     
@@ -92,6 +101,25 @@ def get_logo_icon():
         return 0
     except Exception as e:
         print(f"[LOGO] Error cargando logo: {e}")
+        return 0
+
+def get_neon_icon(name):
+    """Carga un icono de acento verde neon desde avatars/page/"""
+    addon_dir = os.path.dirname(os.path.dirname(__file__))
+    icon_path = os.path.join(addon_dir, "avatars", "page", f"{name}.png")
+
+    if not os.path.exists(icon_path):
+        return 0
+
+    try:
+        previews = get_avatar_previews()
+        preview_key = f"neon_{name}"
+        if preview_key not in previews:
+            previews.load(preview_key, icon_path, 'IMAGE')
+        if preview_key in previews:
+            return previews[preview_key].icon_id
+        return 0
+    except Exception:
         return 0
 
 def get_blender5_icon(icon_name):
@@ -148,16 +176,21 @@ def get_blender5_icon(icon_name):
 
 class UNIVERSALGTA_PT_MainPanel(Panel):
     """Panel principal con Quick Workflow"""
-    bl_label = "Universal GTA Converter v1.3"
+    bl_label = "Universal GTA Converter v1.5"
     bl_idname = "UNIVERSALGTA_PT_main_panel"
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'UI'
     bl_category = "Universal GTA"
+    bl_options = {'HIDE_HEADER'}
 
     def draw(self, context):
+        if card_mode(context):
+            # El panel queda vacio pero mantiene viva la pestaña del sidebar;
+            # el cambio de UI se hace en las preferencias del addon.
+            return
         layout = self.layout
         settings = context.scene.universal_gta_settings
-        
+
         logo_icon = get_logo_icon()
         if logo_icon:
             logo_row = layout.row(align=True)
@@ -165,40 +198,40 @@ class UNIVERSALGTA_PT_MainPanel(Panel):
             logo_row.emboss = 'NONE'
             logo_row.scale_y = 1.0
             logo_row.template_icon(logo_icon, scale=10.0)
-        
+
         info_box = layout.box()
         info_box.label(text="Universal GTA SA Converter", icon=get_blender5_icon('ARMATURE_DATA'))
-        info_box.label(text="v1.3", icon=get_blender5_icon('INFO'))
-        
+        info_box.label(text="v1.5", icon=get_blender5_icon('INFO'))
+
         layout.separator()
         setup_box = layout.box()
         setup_box.label(text="Setup", icon=get_blender5_icon('SETTINGS'))
-        
+
         setup_col = setup_box.column()
         setup_col.prop(settings, "source_armature", text="Your Character Armature")
         setup_col.prop(settings, "target_armature", text="GTA SA (Root)")
-        
+
         layout.separator()
         workflow_box = layout.box()
         workflow_box.label(text="Quick Workflow", icon=get_blender5_icon('PLAY'))
-        
+
         step1_col = workflow_box.column()
         step1_col.scale_y = 1.6
-        step1_col.operator("universalgta.smart_auto_detect", 
-                          text="🧠 1. Smart Auto-Detect", 
+        step1_col.operator("universalgta.smart_auto_detect",
+                          text="🧠 1. Smart Auto-Detect",
                           icon=get_blender5_icon('AUTO'))
-        
-        step2_col = workflow_box.column() 
+
+        step2_col = workflow_box.column()
         step2_col.scale_y = 1.4
-        step2_col.operator("universalgta.execute_conversion", 
-                          text="🚀 2. Convert to GTA SA", 
+        step2_col.operator("universalgta.execute_conversion",
+                          text="🚀 2. Convert to GTA SA",
                           icon=get_blender5_icon('PLAY'))
 
         layout.separator()
         preserve_box = layout.box()
         preserve_box.scale_y = 0.8
         preserve_row = preserve_box.row()
-        preserve_row.prop(settings, "preserve_vertex_data", 
+        preserve_row.prop(settings, "preserve_vertex_data",
              text="Preservar Vertex Colors / Atributos")
         shapekeys_row = preserve_box.row()
         shapekeys_row.prop(settings, "mantener_shapekeys",
@@ -210,9 +243,6 @@ class UNIVERSALGTA_PT_MainPanel(Panel):
         raster_row.prop(settings, "material_process_mode", expand=True)
         if settings.material_process_mode == 'BAKE':
              raster_row.prop(settings, "bake_resolution", text="")
-        # proximity_row = preserve_box.row()
-        # proximity_row.prop(settings, "proximity_weight_transfer",
-        #      text="Proximity Weight Transfer (Experimental)")
 
 class UNIVERSALGTA_PT_AdvancedMappingPanel(Panel):
     """Panel de mapeo avanzado"""
@@ -224,10 +254,14 @@ class UNIVERSALGTA_PT_AdvancedMappingPanel(Panel):
     bl_parent_id = "UNIVERSALGTA_PT_main_panel"
     bl_options = {'DEFAULT_CLOSED'}
 
+    @classmethod
+    def poll(cls, context):
+        return not card_mode(context)
+
     def draw(self, context):
         layout = self.layout
         settings = context.scene.universal_gta_settings
-        
+
         io_box = layout.box()
         io_box.label(text="💾 Mapping I/O", icon=get_blender5_icon('FILE_FOLDER'))
         
@@ -293,7 +327,11 @@ class UNIVERSALGTA_PT_AdvancedMappingPanel(Panel):
         mapping_box = layout.box()
         
         header_row = mapping_box.row()
-        header_row.label(text="Bone Mappings", icon=get_blender5_icon('ARMATURE_DATA'))
+        neon_chip = get_neon_icon('neon_chip')
+        if neon_chip:
+            header_row.label(text="Bone Mappings", icon_value=neon_chip)
+        else:
+            header_row.label(text="Bone Mappings", icon=get_blender5_icon('ARMATURE_DATA'))
         
         if len(settings.bone_mappings) > 0:
             enabled_count = sum(1 for m in settings.bone_mappings if m.enabled)
@@ -427,6 +465,10 @@ class UNIVERSALGTA_PT_QuickActionsPanel(Panel):
     bl_parent_id = "UNIVERSALGTA_PT_main_panel"
     bl_options = {'DEFAULT_CLOSED'}
 
+    @classmethod
+    def poll(cls, context):
+        return not card_mode(context)
+
     def draw(self, context):
         layout = self.layout
         settings = context.scene.universal_gta_settings
@@ -486,6 +528,10 @@ class UNIVERSALGTA_PT_NameAuthorPanel(Panel):
     # Panel independiente, sin bl_parent_id
     bl_options = {'DEFAULT_CLOSED'}
 
+    @classmethod
+    def poll(cls, context):
+        return not card_mode(context)
+
     def draw(self, context):
         layout = self.layout
         settings = context.scene.universal_gta_settings
@@ -506,6 +552,10 @@ class UNIVERSALGTA_PT_UtilitiesPanel(Panel):
     bl_category = "Universal GTA"
     bl_parent_id = "UNIVERSALGTA_PT_main_panel"
     bl_options = {'DEFAULT_CLOSED'}
+
+    @classmethod
+    def poll(cls, context):
+        return not card_mode(context)
 
     def draw(self, context):
         layout = self.layout
@@ -565,10 +615,18 @@ class UNIVERSALGTA_PT_InfoPanel(Panel):
     bl_parent_id = "UNIVERSALGTA_PT_main_panel"
     bl_options = {'DEFAULT_CLOSED'}
 
+    @classmethod
+    def poll(cls, context):
+        return not card_mode(context)
+
     def draw(self, context):
         layout = self.layout
         info_box = layout.box()
-        info_box.label(text="Universal GTA Converter v1.3", icon=get_blender5_icon('INFO'))
+        neon_chip = get_neon_icon('neon_chip')
+        if neon_chip:
+            info_box.label(text="Universal GTA Converter v1.5", icon_value=neon_chip)
+        else:
+            info_box.label(text="Universal GTA Converter v1.5", icon=get_blender5_icon('INFO'))
         info_col = info_box.column()
         info_col.scale_y = 0.8
         info_col.label(text="🧠 Smart Auto-Detect for:")

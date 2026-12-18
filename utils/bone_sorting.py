@@ -12,6 +12,9 @@ def sort_bone_mappings_in_place(settings):
     3. Secondary / Duplicate / Consolidated bones (Category 2)
     4. Main / Primary bones (Category 3)
     5. Disabled / Empty mappings (Category 4)
+
+    Within each category, mappings follow the official GTA SA bone
+    hierarchy (parents before children) for readability.
     """
     if not hasattr(settings, "bone_mappings") or len(settings.bone_mappings) == 0:
         return
@@ -177,19 +180,33 @@ def sort_bone_mappings_in_place(settings):
             "jiggle", "jingle", "cloth", "cape", "ribbon", "ponytail", "dress", "accessory"
         ))
 
-        if is_twist:
+        if main_bones.get(item["target_bone"]) == item["source_bone"]:
+            item["category"] = 3
+        elif is_twist:
             item["category"] = 0
         elif is_jingle:
             item["category"] = 1
-        elif main_bones.get(item["target_bone"]) == item["source_bone"]:
-            item["category"] = 3
         else:
             item["category"] = 2
 
     # 5. Sort mappings list
-    # Sorts by category (0 to 4), and preserves original order for items within same category.
-    # To keep sorting stable, sort by orig_index as secondary key.
-    mappings.sort(key=lambda x: (x["category"], x["orig_index"]))
+    # Category order (0 to 4) first; within each category, parents before
+    # children following the official GTA SA hierarchy, then original order.
+    try:
+        from ..gta_sa_bones import GTASABones
+        hierarchy_index = {name: i for i, name in enumerate(GTASABones.OFFICIAL_BONES)}
+    except Exception:
+        hierarchy_index = {}
+    fallback_index = len(hierarchy_index)
+
+    def sort_key(item):
+        return (
+            item["category"],
+            hierarchy_index.get(item["target_bone"], fallback_index),
+            item["orig_index"],
+        )
+
+    mappings.sort(key=sort_key)
 
     # 6. Apply sorted order to the CollectionProperty using move operator
     # A standard bubble/insertion sort using .move() to reorder CollectionProperty.

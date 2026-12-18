@@ -86,6 +86,13 @@ EXCLUDED_KEYWORDS = frozenset({
     "proxy", "driver", "action",
 })
 
+# Helper severity when an excluded bone is the only candidate for a slot.
+# Lower = more likely to be the real deform bone (stretch > twist > rest).
+HELPER_TOKEN_LEVEL = {
+    "stretch": 1, "bendy": 1, "b_bone": 1,
+    "twist": 2, "roll": 2,
+}
+
 # DAZ Studio bones prefixed with these substrings are structural garbage and
 # must never participate in detection or mapping.
 _DAZ_UNUSED_PREFIXES = ("unused", "sin usar", "sin_usar")
@@ -174,6 +181,7 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         # Generic
         ("bip_pelvis", 10), ("bip01_pelvis", 10), ("character1_hips", 10),
         ("cog", 5), ("gravity", 4), ("master", 3),
+        ("root_bend", 8),
         # DAZ Studio
         ("hip", 9),
     ],
@@ -249,6 +257,7 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         # Generic
         ("bip_neck", 10), ("bip01_neck", 10),
         ("character1_neck", 10), ("neckbase", 9), ("neck_base", 9),
+        ("neck_x", 10),
         # MMD
         ("首", 8),
     ],
@@ -264,7 +273,7 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         # Mixamo
         ("mixamorig_head", 10), ("mixamorig9_head", 10),
         # Unreal Mannequin
-        ("head", 10),
+        ("head", 10), ("head_x", 10),
         # iClone / CC
         ("cc_base_head", 10),
         # Rigify
@@ -709,6 +718,7 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
     ],
     "l_toe": [
         ("l_toe", 10), ("toe_l", 10), ("l_toe0", 10), ("toe0_l", 10),
+        ("toe_01_l", 9),
         ("left_toe", 10), ("lefttoebase", 10), ("lefttoe", 10),
         ("l_ball", 7), ("ball_l", 7),
         # Mixamo
@@ -801,6 +811,7 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
     ],
     "r_toe": [
         ("r_toe", 10), ("toe_r", 10), ("r_toe0", 10), ("toe0_r", 10),
+        ("toe_01_r", 9),
         ("right_toe", 10), ("righttoebase", 10), ("righttoe", 10),
         ("r_ball", 7), ("ball_r", 7),
         # Mixamo
@@ -858,7 +869,8 @@ class BoneCandidate:
     slot: str
     confidence: float
     priority: int
-    depth: int = 0  # hierarchy depth from root
+    depth: int = 0   # hierarchy depth from root
+    helper: int = 0  # 0 clean, >0 helper bone (see HELPER_TOKEN_LEVEL)
 
 
 @dataclass
@@ -1005,6 +1017,29 @@ class HumanoidBoneDetector:
                 return True
 
         return False
+
+    def helper_level(self, name: str) -> int:
+        """0 for normal bones; for excluded bones, how unfit they are as the
+        main bone of a slot (stretch < twist < everything else)."""
+        if not self.is_excluded(name):
+            return 0
+        tokens = set(re.split(r'[._\-\s]+', name.lower()))
+        level = 0
+        for t in tokens & EXCLUDED_KEYWORDS:
+            level = max(level, HELPER_TOKEN_LEVEL.get(t, 3))
+        normalized = self.normalize_name(name)
+        for suffix in EXCLUDED_SUFFIXES:
+            if normalized.endswith(suffix):
+                level = max(level, HELPER_TOKEN_LEVEL.get(suffix.lstrip('_'), 3))
+        return max(level, 1)
+
+    @staticmethod
+    def clean_helper_name(name: str) -> str:
+        """Drop excluded tokens so c_arm_stretch.l matches like arm_l."""
+        tokens = [t for t in re.split(r'[._\-\s]+', name.lower())
+                  if t and t not in EXCLUDED_KEYWORDS
+                  and t not in _DAZ_UNUSED_PREFIXES]
+        return "_".join(tokens) if tokens else name
 
     # ---- Alias Matching ----
 
@@ -1162,8 +1197,24 @@ class HumanoidBoneDetector:
     # ---- Conflict Resolution ----
 
     @staticmethod
+    def _is_ancestor(ancestor: str, bone: str,
+                     parent_map: Dict[str, Optional[str]],
+                     max_walk: int = 10) -> bool:
+        """True if `ancestor` appears in `bone`'s parent chain."""
+        current = parent_map.get(bone)
+        steps = max_walk
+        while current and steps > 0:
+            if current == ancestor:
+                return True
+            current = parent_map.get(current)
+            steps -= 1
+        return False
+
+    @staticmethod
     def resolve_conflicts(candidates_by_slot: Dict[str, List[BoneCandidate]],
-                          depth_map: Dict[str, int]) -> Dict[str, BoneCandidate]:
+                          depth_map: Dict[str, int],
+                          parent_map: Optional[Dict[str, Optional[str]]] = None
+                          ) -> Dict[str, BoneCandidate]:
         """When multiple bones match the same slot, pick the best one."""
         resolved: Dict[str, BoneCandidate] = {}
 
@@ -1172,14 +1223,37 @@ class HumanoidBoneDetector:
                 resolved[slot] = candidates[0]
                 continue
 
+            # A candidate that is an ancestor of another candidate owns the
+            # whole segment (e.g. c_thigh_twist is the real thigh spanning the
+            # pelvis->knee gap; its child c_thigh_stretch is a bend helper).
+            ancestor_names: Set[str] = set()
+            if parent_map:
+                names = {c.original_name for c in candidates}
+                for c in candidates:
+                    for other in names - {c.original_name}:
+                        if HumanoidBoneDetector._is_ancestor(
+                                c.original_name, other, parent_map):
+                            ancestor_names.add(c.original_name)
+                            break
+
             # Score each candidate: combine alias priority + hierarchy depth preference
             best = None
-            best_score = -1.0
+            best_score = float("-inf")
 
             for c in candidates:
                 depth = depth_map.get(c.original_name, 0)
                 # Prefer standard hierarchy depth for each bone type
                 score = c.priority * 2.0
+
+                # Helper bones (twist/stretch/jiggle/face...) only fill a
+                # slot no clean candidate claimed: they lose hard otherwise.
+                score -= c.helper * 40.0
+
+                # Segment-owning ancestors beat their helper descendants.
+                if c.original_name in ancestor_names:
+                    score += 30.0
+                elif ancestor_names:
+                    score -= 30.0
 
                 # Slight preference for bones closer to expected depth
                 # (e.g., pelvis should be shallow, fingers should be deep)
@@ -1223,24 +1297,28 @@ class HumanoidBoneDetector:
         for bone in bones:
             name = bone.name
 
-            if self.is_excluded(name):
-                ignored_bones.append(name)
-                continue
+            helper = self.helper_level(name)
+            match_name = self.clean_helper_name(name) if helper else name
 
-            matches = self.match_bone(name)
+            matches = self.match_bone(match_name)
             if not matches:
                 ignored_bones.append(name)
                 continue
 
             processed_bones.add(name)
             for candidate in matches:
+                candidate.original_name = name
+                candidate.helper = helper
+                if helper:
+                    candidate.confidence *= 0.6
                 candidate.depth = depth_map.get(name, 0)
                 if candidate.slot not in candidates_by_slot:
                     candidates_by_slot[candidate.slot] = []
                 candidates_by_slot[candidate.slot].append(candidate)
 
         # Phase 2: Resolve conflicts
-        resolved = self.resolve_conflicts(candidates_by_slot, depth_map)
+        resolved = self.resolve_conflicts(candidates_by_slot, depth_map,
+                                          parent_map)
 
         # Phase 3: Ensure no bone is assigned to multiple slots
         used_bones: Set[str] = set()
@@ -1311,6 +1389,27 @@ class HumanoidBoneDetector:
         if armature_obj:
             consolidated = self._consolidate_hand_bones(armature_obj, result)
             mappings.extend(consolidated)
+
+            # Jiggle: deepest breast bone per side -> L/R breast
+            depth_map = self.build_depth_map(armature_obj)
+            best: Dict[str, Tuple[str, int]] = {}
+            for bone in armature_obj.data.bones:
+                if "breast" not in bone.name.lower():
+                    continue
+                side = self.detect_side(bone.name)
+                if side not in ('l', 'r'):
+                    continue
+                d = depth_map.get(bone.name, 0)
+                if side not in best or d > best[side][1]:
+                    best[side] = (bone.name, d)
+            for side, (name, _) in best.items():
+                mappings.append({
+                    "source_bone": name,
+                    "target_bone": "L breast" if side == 'l' else "R breast",
+                    "enabled": True,
+                    "detection_method": "Jiggle Detect",
+                    "confidence": 0.7,
+                })
 
         return mappings
 
