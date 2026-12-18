@@ -11,7 +11,7 @@ def card_mode(context):
     """True cuando la UI activa es la viewport card (no el panel clasico)."""
     try:
         prefs = context.preferences.addons[
-            "yoshimaincra_universal_gta_converter"].preferences
+            __name__.split('.')[0]].preferences
         return not prefs.classic_panel
     except Exception:
         return False

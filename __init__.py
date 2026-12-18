@@ -20,7 +20,7 @@ from bpy.props import PointerProperty, FloatProperty, BoolProperty, EnumProperty
 
 CUSTOM_SCENE_PROPERTIES = ("gta_arm_angle", "gta_leg_roll_angle", "gta_skin_height")
 
-ADDON_ID = "yoshimaincra_universal_gta_converter"
+ADDON_ID = __package__ or "yoshimaincra_universal_gta_converter"
 
 
 def _redraw_view3d(self, context):

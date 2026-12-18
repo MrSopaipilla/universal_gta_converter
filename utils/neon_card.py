@@ -455,7 +455,7 @@ def _draw_image(tex, x, y, w, h, uv=(0.0, 0.0, 1.0, 1.0)):
 def _prefs():
     try:
         return bpy.context.preferences.addons[
-            "yoshimaincra_universal_gta_converter"].preferences
+            __name__.split('.')[0]].preferences
     except Exception:
         return None
 
