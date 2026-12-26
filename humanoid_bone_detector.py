@@ -676,6 +676,7 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("left_lowerleg", 9), ("l_lower_leg", 10),
         ("lower_leg_l", 10), ("l_lowerleg", 10),
         ("l_knee", 8), ("knee_l", 8), ("left_knee", 8),
+        ("leg_left_knee", 10),
         ("l_tibia", 7), ("tibia_l", 7),
         # Mixamo
         ("mixamorig_leftleg", 10), ("mixamorig9_leftleg", 10),
@@ -769,6 +770,7 @@ ALIAS_DB: Dict[str, List[Tuple[str, int]]] = {
         ("right_lowerleg", 9), ("r_lower_leg", 10),
         ("lower_leg_r", 10), ("r_lowerleg", 10),
         ("r_knee", 8), ("knee_r", 8), ("right_knee", 8),
+        ("leg_right_knee", 10),
         ("r_tibia", 7), ("tibia_r", 7),
         # Mixamo
         ("mixamorig_rightleg", 10), ("mixamorig9_rightleg", 10),
@@ -1104,11 +1106,10 @@ class HumanoidBoneDetector:
 
                     penalty = base_penalty
 
-                    # If the alias is a single generic region token that just
-                    # happens to be the leading token of the bone (e.g. "head"
-                    # in "head_mouth_upper_middle" or "head_neck_lower"), it is
-                    # almost never the right slot. Heavily penalize.
-                    if (alias_count == 1 and leading_region
+                    # Aliases anchored on a generic leading region token (for
+                    # example "leg" in "leg_l") are too broad when the bone has
+                    # more specific anatomy tokens after them.
+                    if (leading_region
                             and alias_tokens[0] == leading_region
                             and match_pos == 0):
                         penalty += 5
